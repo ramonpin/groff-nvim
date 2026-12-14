@@ -13,6 +13,9 @@ de visores (`sioyek` y `mupdf`).
 │   ├── after/syntax/groff.vim
 │   ├── ftdetect/groff.lua
 │   └── lua/groff/
+├── examples/                                          # Ejemplos de la guía en ms y mom
+│   ├── guia_groff_nvim.mom
+│   └── guia_groff_nvim.ms
 ├── tests/
 │   └── run.lua                                        # Suite headless de tests unitarios y de integración
 ├── justfile                                           # Tareas de desarrollo
@@ -135,3 +138,10 @@ las recetas habituales:
 | `just fmt-check`     | Comprueba el formato Markdown sin modificar archivos                      |
 | `just check-deps`    | Verifica `nvim`, `groff`, `pdfmom`, preprocesadores, `deno` y visores     |
 | `just try [archivo]` | Abre una sesión aislada de Neovim con `groff.nvim` cargado                |
+
+Por ejemplo, puedes probar los documentos de ejemplo directamente con:
+
+```bash
+just try examples/guia_groff_nvim.ms
+just try examples/guia_groff_nvim.mom
+```

@@ -610,6 +610,50 @@ local ok_int, int_err = pcall(function()
 
     vim.api.nvim_buf_delete(bufnr, { force = true })
   end)
+
+  run_test("integration: examples/guia_groff_nvim.ms and .mom compile cleanly", function()
+    local cases = {
+      { file = "guia_groff_nvim.ms", macro = "ms" },
+      { file = "guia_groff_nvim.mom", macro = "mom" },
+    }
+
+    for _, item in ipairs(cases) do
+      local src = repo_root .. "/examples/" .. item.file
+      local dst = tmpdir .. "/" .. item.file
+      local pdf = tmpdir .. "/" .. item.file:gsub("%.%a+$", ".pdf")
+      assert_eq(vim.fn.filereadable(src), 1, "example exists: " .. item.file)
+
+      local data = read_bytes(src)
+      local fd = assert(io.open(dst, "wb"))
+      fd:write(data)
+      fd:close()
+
+      local bufnr = vim.fn.bufadd(dst)
+      vim.fn.bufload(bufnr)
+      vim.b[bufnr].groff_macro = item.macro
+
+      assert_eq(compiler.detect_filter_flags(bufnr), { "-t" }, item.file .. " detects -t")
+
+      local done = false
+      local success = false
+      compiler.compile(bufnr, {
+        on_done = function(ok)
+          success = ok
+          done = true
+        end,
+      })
+
+      assert_true(vim.wait(15000, function() return done end), item.file .. " compile timed out")
+      assert_true(success, item.file .. " compile succeeded")
+      assert_eq(vim.fn.filereadable(pdf), 1, item.file .. " PDF created")
+      local pdf_bytes = read_bytes(pdf)
+      assert_true(#pdf_bytes > 1000, item.file .. " PDF non-trivial size")
+      assert_eq(pdf_bytes:sub(1, 5), "%PDF-", item.file .. " PDF magic bytes")
+      assert_eq(#vim.diagnostic.get(bufnr), 0, item.file .. " zero diagnostics")
+
+      vim.api.nvim_buf_delete(bufnr, { force = true })
+    end
+  end)
 end)
 
 cleanup_tmpdir()

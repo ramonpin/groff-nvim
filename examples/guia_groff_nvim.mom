@@ -1,0 +1,451 @@
+\" Guía de Implementación de groff.nvim (formato mom)
+.TITLE "Guía de Implementación: groff.nvim"
+.SUBTITLE "Arquitectura, implementación e integración en LazyVim"
+.AUTHOR "Proyecto groff.nvim"
+.DOCTYPE DEFAULT
+.PRINTSTYLE TYPESET
+.PAPER A4
+.START
+.PP
+Este documento especifica las decisiones de diseño y los pasos de implementación
+para desarrollar \f[CR]groff.nvim\f[], un plugin de Neovim compatible con
+\*[BD]LazyVim\*[PREV] orientado a la edición, validación y compilación de documentos
+\f[CR]groff\f[] con soporte para los paquetes de macros \f[CR]ms\f[]
+y \f[CR]mom\f[], así como los preprocesadores \f[CR]tbl\f[],
+\f[CR]eqn\f[] y \f[CR]pic\f[].
+.HEADING 1 "1. Decisiones de Arquitectura"
+.HEADING 2 "1.1. Detección de macro-paquetes por extensión (vim.filetype.add)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Utilizar la extensión del archivo (\f[CR].ms\f[]
+y \f[CR].mom\f[]) mediante \f[CR]vim.filetype.add\f[] para asignar
+\f[CR]filetype = "groff"\f[] y registrar el paquete de macros en la variable
+local del buffer \f[CR]vim.b[bufnr].groff_macro\f[]. En LazyVim, además, esta
+regla se declara en \f[CR]init\f[] del spec para sobrescribir el mapeo nativo
+de Neovim (\f[CR].ms\f[] -> \f[CR]xmath\f[]) antes de la carga
+perezosa por \f[CR]ft = "groff"\f[].
+.ITEM
+\*[BD]Justificación:\*[PREV] Evita heurísticas costosas o ambiguas sobre el contenido
+del buffer antes de que el usuario haya escrito las primeras macros, manteniendo al
+mismo tiempo un único \f[CR]filetype\f[] (\f[CR]groff\f[]) para
+compartir sintaxis, autocomandos y atajos de teclado.
+.LIST OFF
+.HEADING 2 "1.2. Compilación asíncrona y escritura atómica (vim.system)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Emplear la API nativa \f[CR]vim.system()\f[]
+(Neovim >= 0.10) con \f[CR]text = false\f[] para capturar el flujo binario
+PDF desde \f[CR]stdout\f[], escribirlo en un archivo temporal en el mismo
+directorio y renombrarlo atómicamente (\f[CR]vim.uv.fs_rename\f[]) hacia
+\f[CR]<nombre>.pdf\f[], descartando resultados de compilaciones obsoletas
+mediante un contador por buffer.
+.ITEM
+\*[BD]Justificación:\*[PREV]
+.LIST BULLET
+.ITEM
+No bloquea el hilo principal de la interfaz de Neovim durante compilaciones largas
+o con múltiples pasadas.
+.ITEM
+El modo binario (\f[CR]text = false\f[]) evita la corrupción de bytes por
+conversión automática de saltos de línea (\f[CR]\er\en\f[] /
+\f[CR]\en\f[]).
+.ITEM
+La escritura atómica evita que visores con vigilancia por \f[CR]inotify\f[]
+(como \f[CR]sioyek\f[]) lean un PDF parcialmente escrito.
+.LIST OFF
+.LIST OFF
+.HEADING 2 "1.3. Selección de motor y advertencias por paquete"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Despachar \f[CR]pdfmom\f[] para archivos
+\f[CR].mom\f[] (con \f[CR]warning_args = { "-ww", "-Wreg", "-Wmac" }\f[])
+y \f[CR]groff -ms -Tpdf\f[] para archivos \f[CR].ms\f[] (con
+\f[CR]warning_args = { "-ww" }\f[]).
+.ITEM
+\*[BD]Justificación:\*[PREV] El paquete \f[CR]mom\f[] requiere múltiples
+pasadas para resolver tablas de contenidos, referencias cruzadas y encabezados
+dinámicos; \f[CR]pdfmom\f[] automatiza este ciclo de forma nativa aceptando
+los mismos flags de preprocesador (\f[CR]-t\f[], \f[CR]-e\f[],
+\f[CR]-p\f[]) y codificación (\f[CR]-Kutf8\f[]) que
+\f[CR]groff\f[]. Inhibir \f[CR]-Wreg\f[] y \f[CR]-Wmac\f[]
+en \f[CR]mom\f[] evita cientos de falsos positivos internos emitidos por
+\f[CR]om.tmac\f[] en GNU groff 1.23.
+.LIST OFF
+.HEADING 2 "1.4. Registro declarativo y extensible de preprocesadores"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Centralizar la detección de filtros en una tabla declarativa
+(\f[CR]config.filters\f[]) donde cada entrada asocia un identificador con su
+flag de línea de comandos y sus patrones Lua de apertura/cierre usando fronteras
+(\f[CR]^%.TS%f[%s%z]\f[], \f[CR]^%.EQ%f[%s%z]\f[],
+\f[CR]^%.PS%f[%s%z]\f[]).
+.ITEM
+\*[BD]Justificación:\*[PREV] Desacopla el escaneo del buffer de la lógica de
+construcción de comandos, soporta argumentos tras la macro (como
+\f[CR].TS H\f[] en tablas multipágina) y evita falsos positivos
+(\f[CR].TSX\f[], \f[CR].EQN\f[], \f[CR].PS1\f[]).
+Incorporar futuros filtros (\f[CR]grap\f[], \f[CR]refer\f[],
+\f[CR]soelim\f[]) únicamente requiere añadir una entrada a la configuración.
+.LIST OFF
+.HEADING 2 "1.5. Diagnósticos nativos sin dependencias externas (vim.diagnostic)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Parsear la salida estándar de errores de GNU
+\f[CR]troff\f[] y sus preprocesadores
+(\f[CR]<tool>:<file>:<lnum>: <severity>: <msg>\f[] y variantes) hacia un
+\*[IT]namespace\*[PREV] dedicado (\f[CR]vim.diagnostic.set\f[]), filtrando
+archivos externos (como \f[CR]om.tmac\f[]) y deduplicando mensajes
+repetidos entre pasadas de \f[CR]pdfmom\f[].
+.ITEM
+\*[BD]Justificación:\*[PREV] Integra los errores de sintaxis, registros indefinidos y
+fallos de tablas, ecuaciones o diagramas directamente en el flujo visual de LazyVim
+sin requerir servidores LSP externos.
+.LIST OFF
+.HEADING 2 "1.6. Gestión de visores sin duplicación de instancias (Sioyek y MuPDF)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Implementar estrategias diferenciadas por visor en un módulo
+aislado (\f[CR]lua/groff/viewer.lua\f[]), verificando previamente
+\f[CR]vim.fn.executable\f[]:
+.LIST BULLET
+.ITEM
+\*[BD]Sioyek:\*[PREV] Invocación con \f[CR]--reuse-window\f[] y actualización
+pasiva mediante vigilancia del sistema de archivos propia del visor.
+.ITEM
+\*[BD]MuPDF:\*[PREV] Registro en memoria del \f[CR]PID\f[] asociado a cada
+ruta normalizada de PDF y envío de la señal \f[CR]SIGHUP\f[]
+(\f[CR]vim.uv.kill(pid, "sighup")\f[]) tras cada compilación exitosa.
+.LIST OFF
+.ITEM
+\*[BD]Justificación:\*[PREV] Garantiza que el usuario mantenga abierta una única ventana
+del visor conservando la página actual y el nivel de zoom tras guardar cambios.
+.LIST OFF
+.HEADING 2 "1.7. Resaltado de sintaxis embebida (after/syntax/groff.vim)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Limpiar las regiones básicas \f[CR]nroffTable\f[],
+\f[CR]nroffEquation\f[] y \f[CR]nroffPicture\f[] definidas por
+\f[CR]syntax/nroff.vim\f[] y definir \f[CR]groffTblBlock\f[],
+\f[CR]groffEqnBlock\f[], \f[CR]groffPicBlock\f[] y
+\f[CR]groffMomMacro\f[] en \f[CR]after/syntax/groff.vim\f[]
+enlazando con los grupos reales \f[CR]nroffRequest\f[] y
+\f[CR]nroffComment\f[].
+.ITEM
+\*[BD]Justificación:\*[PREV] Dado que Neovim delega la sintaxis
+\f[CR]groff\f[] en \f[CR]syntax/nroff.vim\f[],
+\f[CR]after/syntax/\f[] permite colorear las palabras clave internas de cada
+preprocesador sin depender de grupos inexistentes.
+.LIST OFF
+.HEADING 2 "1.8. Carga perezosa orientada a LazyVim"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Configurar el plugin con \f[CR]ft = "groff"\f[],
+vincular todos los atajos al prefijo \f[CR]<localleader>\f[] a nivel de buffer
+(\f[CR]buffer = bufnr\f[]) y adjuntar atajos/autocomandos también a buffers
+\f[CR]groff\f[] ya abiertos cuando \f[CR]setup()\f[] se ejecuta por
+carga perezosa.
+.ITEM
+\*[BD]Justificación:\*[PREV] Respeta la arquitectura de rendimiento de LazyVim (tiempo
+de arranque cero cuando no se editan documentos \f[CR]groff\f[]) y evita
+colisiones con los atajos globales de \f[CR]<leader>\f[].
+.LIST OFF
+.HEADING 1 "2. Estructura de Directorios"
+.PP
+El repositorio mantiene el código del plugin aislado en el subdirectorio
+\f[CR]groff.nvim/\f[] y deja las pruebas, la automatización
+(\f[CR]justfile\f[]) y la documentación en la raíz:
+.ps -2
+.TS
+allbox tab(|);
+cb cb
+lf(CR) lw(6.5c).
+Ruta|Responsabilidad
+groff.nvim/ftdetect/groff.lua|Detección de extensiones .ms y .mom
+groff.nvim/after/syntax/groff.vim|Sintaxis embebida para tbl, eqn, pic y mom
+groff.nvim/lua/groff/init.lua|setup(), autocomandos, comandos y atajos
+groff.nvim/lua/groff/config.lua|Opciones por defecto y registro de filtros
+groff.nvim/lua/groff/compiler.lua|Detección de filtros y compilación asíncrona
+groff.nvim/lua/groff/diagnostics.lua|Parser de stderr hacia vim.diagnostic
+groff.nvim/lua/groff/viewer.lua|Gestión de ciclo de vida de Sioyek y MuPDF
+groff.nvim/lua/groff/templates.lua|Plantillas base y bloques de preprocesadores
+tests/run.lua|Suite headless unitaria y de integración real
+justfile|Recetas check, test, check-lua, fmt y try
+README.md|Documentación e integración en LazyVim
+.TE
+.ps +2
+.HEADING 1 "3. Plan de Implementación Paso a Paso"
+.HEADING 2 "Paso 1: Detección de tipos de archivo (ftdetect/groff.lua)"
+.PP
+Registrar las extensiones \f[CR].ms\f[] y \f[CR].mom\f[] y guardar
+el nombre del paquete en el estado del buffer:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+vim.filetype.add({
+  extension = {
+    ms = function(_, bufnr)
+      vim.b[bufnr].groff_macro = "ms"
+      return "groff"
+    end,
+    mom = function(_, bufnr)
+      vim.b[bufnr].groff_macro = "mom"
+      return "groff"
+    end,
+  },
+})
+.CODE OFF
+.QUOTE OFF
+.HEADING 2 "Paso 2: Configuración y registro de filtros (lua/groff/config.lua)"
+.PP
+Definir la configuración por defecto, los patrones de frontera para preprocesadores,
+los argumentos de advertencia por paquete y las plantillas personalizables:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+local M = {}
+
+M.defaults = {
+  viewer = "sioyek", -- "sioyek" | "mupdf"
+  compile_on_save = true,
+  encoding = "utf8",
+  warnings = true,
+
+  -- Extensible preprocessor registry
+  filters = {
+    tbl = {
+      flag = "-t",
+      start_pattern = "^%.TS%f[%s%z]",
+      end_pattern = "^%.TE%f[%s%z]",
+    },
+    eqn = {
+      flag = "-e",
+      start_pattern = "^%.EQ%f[%s%z]",
+      end_pattern = "^%.EN%f[%s%z]",
+    },
+    pic = {
+      flag = "-p",
+      start_pattern = "^%.PS%f[%s%z]",
+      end_pattern = "^%.PE%f[%s%z]",
+    },
+  },
+
+  packages = {
+    ms = {
+      cmd = "groff",
+      args = { "-ms", "-Tpdf" },
+      warning_args = { "-ww" },
+    },
+    mom = {
+      cmd = "pdfmom",
+      args = {},
+      warning_args = { "-ww", "-Wreg", "-Wmac" },
+    },
+  },
+
+  templates = {},
+}
+
+M.options = vim.deepcopy(M.defaults)
+
+---@param opts? table
+function M.setup(opts)
+  M.options = vim.tbl_deep_extend("force", {}, M.defaults, opts or {})
+end
+
+return M
+.CODE OFF
+.QUOTE OFF
+.HEADING 2 "Paso 3: Módulo de diagnósticos (lua/groff/diagnostics.lua)"
+.PP
+Implementar \f[CR]M.parse\f[], \f[CR]M.parse_and_set\f[] y
+\f[CR]M.clear\f[] para mapear diagnósticos de \f[CR]troff\f[],
+\f[CR]tbl\f[], \f[CR]eqn\f[] y \f[CR]pic\f[] hacia líneas
+del buffer activo, con normalización de rutas y deduplicación:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+local M = {}
+
+M.namespace = vim.api.nvim_create_namespace("groff_diagnostics")
+
+local severity_map = {
+  error = vim.diagnostic.severity.ERROR,
+  ["fatal error"] = vim.diagnostic.severity.ERROR,
+  warning = vim.diagnostic.severity.WARN,
+}
+
+---@param file string
+---@param buf_full string
+---@param buf_tail string
+---@return boolean
+local function matches_buffer(file, buf_full, buf_tail)
+  if file:sub(1, 1) == "/" or file:match("^%a:[/\e\e]") then
+    return vim.fs.normalize(file) == buf_full
+  end
+  return vim.fn.fnamemodify(file, ":t") == buf_tail
+end
+.CODE OFF
+.QUOTE OFF
+.HEADING 2 "Paso 4: Controlador de visores (lua/groff/viewer.lua)"
+.PP
+Implementar la apertura y recarga para \f[CR]sioyek\f[] y
+\f[CR]mupdf\f[] validando ejecutables, normalizando rutas de PDF y limpiando
+entradas obsoletas de \f[CR]PID\f[]:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+local config = require("groff.config")
+
+local M = {}
+
+local active_pids = {}
+M._active_pids = active_pids
+.CODE OFF
+.QUOTE OFF
+.HEADING 2 "Paso 5: Motor de compilación (lua/groff/compiler.lua)"
+.PP
+Implementar \f[CR]detect_filter_flags\f[], \f[CR]get_pdf_path\f[],
+\f[CR]build_command\f[], \f[CR]compile\f[] (con escritura atómica y
+control de concurrencia por buffer) y \f[CR]view\f[] en
+\f[CR]groff.nvim/lua/groff/compiler.lua\f[].
+.HEADING 2 "Paso 6: Plantillas y bloques (lua/groff/templates.lua)"
+.PP
+Definir las plantillas base para \f[CR]ms\f[], \f[CR]mom\f[],
+\f[CR]tbl\f[], \f[CR]eqn\f[] y \f[CR]pic\f[], permitiendo
+sobrescrituras en \f[CR]config.options.templates\f[], reemplazando la línea
+actual si está vacía o insertando debajo si contiene texto.
+.HEADING 2 "Paso 7: Punto de entrada y atajos (lua/groff/init.lua)"
+.PP
+Registrar autocomandos (\f[CR]FileType\f[] y \f[CR]BufWritePost\f[]
+sin duplicados), adjuntar buffers \f[CR]groff\f[] ya abiertos, y definir
+\f[CR]:GroffCompile\f[], \f[CR]:GroffView\f[],
+\f[CR]:GroffInsert\f[] y los atajos \f[CR]<localleader>\f[].
+.HEADING 2 "Paso 8: Resaltado de sintaxis embebida (after/syntax/groff.vim)"
+.PP
+Limpiar las regiones básicas de \f[CR]nroff.vim\f[] y definir las regiones
+para \f[CR]tbl\f[], \f[CR]eqn\f[], \f[CR]pic\f[] y macros
+de \f[CR]mom\f[] usando \f[CR]nroffRequest\f[] y
+\f[CR]nroffComment\f[]:
+.QUOTE
+.CODE_SIZE 78
+.CODE
+if exists("b:groff_embedded_syntax")
+  finish
+endif
+let b:groff_embedded_syntax = 1
+
+silent! syntax clear nroffTable
+silent! syntax clear nroffEquation
+silent! syntax clear nroffPicture
+
+syntax region groffTblBlock matchgroup=nroffRequest start="^\e.TS\e>" end="^\e.TE\e>" contains=groffTblOption,groffTblFormat,nroffComment
+syntax keyword groffTblOption contained allbox box doublebox center expand tab nospaces linesize delim
+syntax match groffTblFormat contained "^[lrcnas^|_ \et]\e+\e."
+
+syntax region groffEqnBlock matchgroup=nroffRequest start="^\e.EQ\e>" end="^\e.EN\e>" contains=groffEqnKeyword,nroffComment
+syntax keyword groffEqnKeyword contained delim define ndefine tdefine gsize gfont from to over sup sub sqrt sum int prod inf partial
+
+syntax region groffPicBlock matchgroup=nroffRequest start="^\e.PS\e>" end="^\e.PE\e>" contains=groffPicKeyword,groffPicString,nroffComment
+syntax keyword groffPicKeyword contained box circle ellipse arc line arrow spline move up down left right wid ht rad diam at with from to then
+syntax region groffPicString contained start=+"+ skip=+\e\e"+ end=+"+
+
+syntax match groffMomMacro "^\e.\e(TITLE\e|SUBTITLE\e|AUTHOR\e|DOCTYPE\e|PRINTSTYLE\e|PAPER\e|START\e|HEADING\e|PP\e|LIST\e|ITEM\e|QUOTE\e|BLOCKQUOTE\e|FOOTNOTE\e|TOC\e)\e>"
+
+highlight default link groffTblOption Type
+highlight default link groffTblFormat Special
+highlight default link groffEqnKeyword Operator
+highlight default link groffPicKeyword Function
+highlight default link groffPicString String
+highlight default link groffMomMacro Statement
+.CODE OFF
+.QUOTE OFF
+.HEADING 1 "4. Integración en LazyVim"
+.PP
+Crear el archivo de especificación \f[CR]~/.config/nvim/lua/plugins/groff.lua\f[]
+apuntando \f[CR]dir\f[] al subdirectorio \f[CR]groff.nvim/\f[] e
+incluyendo \f[CR]init\f[] para registrar \f[CR].ms\f[] y
+\f[CR].mom\f[] antes de la carga perezosa por
+\f[CR]ft = "groff"\f[]:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+return {
+  {
+    dir = "~/proyectos/groff-nvim/groff.nvim",
+    name = "groff.nvim",
+    ft = "groff",
+    init = function()
+      vim.filetype.add({
+        extension = {
+          ms = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "ms"
+            return "groff"
+          end,
+          mom = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "mom"
+            return "groff"
+          end,
+        },
+      })
+    end,
+    opts = {
+      viewer = "sioyek", -- "sioyek" or "mupdf"
+      compile_on_save = true,
+    },
+    config = function(_, opts)
+      require("groff").setup(opts)
+    end,
+    keys = {
+      { "<localleader>c", desc = "Groff: Compile PDF", ft = "groff" },
+      { "<localleader>v", desc = "Groff: View PDF", ft = "groff" },
+      { "<localleader>it", desc = "Groff: Insert tbl table", ft = "groff" },
+      { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
+      { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
+      { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+    },
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts = {
+      spec = {
+        { "<localleader>i", group = "insert (groff)", mode = "n" },
+      },
+    },
+  },
+}
+.CODE OFF
+.QUOTE OFF
+.HEADING 1 "5. Criterios de Verificación"
+.LIST DIGIT
+.ITEM
+\*[BD]Suite automatizada:\*[PREV] Ejecutar \f[CR]just check\f[] (o
+\f[CR]just test\f[] / \f[CR]nvim --headless -u NONE -l tests/run.lua\f[])
+y confirmar que todas las comprobaciones de sintaxis Lua, formato y pruebas
+unitarias/integración (\f[CR]groff\f[] y \f[CR]pdfmom\f[]) pasan.
+.ITEM
+\*[BD]Carga perezosa:\*[PREV] Verificar con \f[CR]:Lazy\f[] que
+\f[CR]groff.nvim\f[] permanece inactivo al abrir archivos
+\f[CR].lua\f[] o \f[CR].md\f[], y se activa automáticamente al
+abrir un archivo \f[CR].ms\f[] o \f[CR].mom\f[].
+.ITEM
+\*[BD]Detección de paquete:\*[PREV] Confirmar con
+\f[CR]:echo b:groff_macro\f[] que devuelve \f[CR]ms\f[] en
+archivos \f[CR].ms\f[] y \f[CR]mom\f[] en archivos
+\f[CR].mom\f[].
+.ITEM
+\*[BD]Preprocesadores y salida PDF:\*[PREV] Insertar un bloque
+\f[CR].TS\f[]/\f[CR].TE\f[],
+\f[CR].EQ\f[]/\f[CR].EN\f[] o
+\f[CR].PS\f[]/\f[CR].PE\f[], guardar el buffer (\f[CR]:w\f[])
+y verificar que el archivo \f[CR]<nombre>.pdf\f[] se genera en el mismo
+directorio que el archivo fuente.
+.ITEM
+\*[BD]Diagnósticos:\*[PREV] Introducir un error intencionado en una tabla o ecuación,
+guardar y verificar que aparece la marca de diagnóstico en la línea exacta mediante
+\f[CR]vim.diagnostic\f[].
+.ITEM
+\*[BD]Visor:\*[PREV] Ejecutar \f[CR]<localleader>v\f[], realizar cambios en el
+texto, guardar nuevamente y confirmar que tanto \f[CR]sioyek\f[] como
+\f[CR]mupdf\f[] recargan el documento sin abrir ventanas duplicadas.
+.LIST OFF
