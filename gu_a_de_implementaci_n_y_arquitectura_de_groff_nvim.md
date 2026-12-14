@@ -109,26 +109,31 @@ preprocesadores `tbl`, `eqn` y `pic`.
 
 ## 2. Estructura de Directorios
 
-El proyecto sigue la estructura estándar de plugins de Neovim con una suite de
-pruebas autocontenida:
+El repositorio mantiene el código del plugin aislado en el subdirectorio
+`groff.nvim/` y deja las pruebas, la automatización (`justfile`) y la
+documentación en la raíz:
 
 ```text
-groff.nvim/
-├── ftdetect/
-│   └── groff.lua           # Filetype detection for .ms and .mom
-├── after/
-│   └── syntax/
-│       └── groff.vim       # Embedded syntax rules for tbl, eqn, pic, and mom
-├── lua/
-│   └── groff/
-│       ├── init.lua        # Public setup(), autocmds, commands, and buffer keymaps
-│       ├── config.lua      # Default options and extensible filter registry
-│       ├── compiler.lua    # Filter detection, command builder, async atomic compile
-│       ├── diagnostics.lua # stderr parser into vim.diagnostic namespace
-│       ├── viewer.lua      # Sioyek and MuPDF lifecycle & reload management
-│       └── templates.lua   # Boilerplate templates and preprocessor snippets
-└── tests/
-    └── run.lua             # Headless unit + real groff/pdfmom integration tests
+/
+├── groff.nvim/                 # Plugin de Neovim (apuntar aquí desde LazyVim)
+│   ├── ftdetect/
+│   │   └── groff.lua           # Filetype detection for .ms and .mom
+│   ├── after/
+│   │   └── syntax/
+│   │       └── groff.vim       # Embedded syntax rules for tbl, eqn, pic, and mom
+│   └── lua/
+│       └── groff/
+│           ├── init.lua        # Public setup(), autocmds, commands, and buffer keymaps
+│           ├── config.lua      # Default options and extensible filter registry
+│           ├── compiler.lua    # Filter detection, command builder, async atomic compile
+│           ├── diagnostics.lua # stderr parser into vim.diagnostic namespace
+│           ├── viewer.lua      # Sioyek and MuPDF lifecycle & reload management
+│           └── templates.lua   # Boilerplate templates and preprocessor snippets
+├── tests/
+│   └── run.lua                 # Headless unit + real groff/pdfmom integration tests
+├── justfile                    # Tareas de desarrollo (check, test, check-lua, fmt, try)
+├── README.md
+└── gu_a_de_implementaci_n_y_arquitectura_de_groff_nvim.md
 ```
 
 ---
@@ -245,7 +250,7 @@ end
 ```
 
 _(La implementación completa reside en
-[diagnostics.lua](file:///dev/shm/groff-nvim/lua/groff/diagnostics.lua).)_
+[diagnostics.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/diagnostics.lua).)_
 
 ### Paso 4: Controlador de visores (`lua/groff/viewer.lua`)
 
@@ -262,7 +267,7 @@ M._active_pids = active_pids
 ```
 
 _(La implementación completa reside en
-[viewer.lua](file:///dev/shm/groff-nvim/lua/groff/viewer.lua).)_
+[viewer.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/viewer.lua).)_
 
 ### Paso 5: Motor de compilación (`lua/groff/compiler.lua`)
 
@@ -270,7 +275,7 @@ Implementar `detect_filter_flags`, `get_pdf_path`, `build_command`, `compile`
 (con escritura atómica y control de concurrencia por buffer) y `view`:
 
 _(La implementación completa reside en
-[compiler.lua](file:///dev/shm/groff-nvim/lua/groff/compiler.lua).)_
+[compiler.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/compiler.lua).)_
 
 ### Paso 6: Plantillas y bloques (`lua/groff/templates.lua`)
 
@@ -279,7 +284,7 @@ overrides en `config.options.templates`, reemplazando la línea actual si está
 vacía o insertando debajo si contiene texto:
 
 _(La implementación completa reside en
-[templates.lua](file:///dev/shm/groff-nvim/lua/groff/templates.lua).)_
+[templates.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/templates.lua).)_
 
 ### Paso 7: Punto de entrada y atajos (`lua/groff/init.lua`)
 
@@ -288,7 +293,7 @@ buffers `groff` ya abiertos, y definir `:GroffCompile`, `:GroffView`,
 `:GroffInsert` y los atajos `<localleader>`:
 
 _(La implementación completa reside en
-[init.lua](file:///dev/shm/groff-nvim/lua/groff/init.lua).)_
+[init.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/init.lua).)_
 
 ### Paso 8: Resaltado de sintaxis embebida (`after/syntax/groff.vim`)
 
@@ -331,13 +336,13 @@ highlight default link groffMomMacro Statement
 ## 4. Integración en LazyVim
 
 Crear el archivo de especificación `~/.config/nvim/lua/plugins/groff.lua`
-incluyendo `init` para registrar `.ms` y `.mom` antes de la carga perezosa por
-`ft = "groff"`:
+apuntando `dir` al subdirectorio `groff.nvim/` e incluyendo `init` para
+registrar `.ms` y `.mom` antes de la carga perezosa por `ft = "groff"`:
 
 ```lua
 return {
   {
-    dir = "~/proyectos/groff.nvim",
+    dir = "~/proyectos/groff-nvim/groff.nvim",
     name = "groff.nvim",
     ft = "groff",
     init = function()
@@ -386,9 +391,10 @@ return {
 
 ## 5. Criterios de Verificación
 
-1. **Suite automatizada:** Ejecutar `nvim --headless -u NONE -l tests/run.lua` y
-   confirmar que todas las pruebas unitarias y de integración (`groff` y
-   `pdfmom`) pasan.
+1. **Suite automatizada:** Ejecutar `just check` (o `just test` /
+   `nvim --headless -u NONE -l tests/run.lua`) y confirmar que todas las
+   comprobaciones de sintaxis Lua, formato y pruebas unitarias/integración
+   (`groff` y `pdfmom`) pasan.
 2. **Carga perezosa:** Verificar con `:Lazy` que `groff.nvim` permanece inactivo
    al abrir archivos `.lua` o `.md`, y se activa automáticamente al abrir un
    archivo `.ms` o `.mom`.

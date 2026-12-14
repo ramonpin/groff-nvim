@@ -1,8 +1,9 @@
-local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
-vim.opt.rtp:prepend(root)
-vim.opt.rtp:append(root .. "/after")
+local repo_root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
+local plugin_root = repo_root .. "/groff.nvim"
+vim.opt.rtp:prepend(plugin_root)
+vim.opt.rtp:append(plugin_root .. "/after")
 vim.cmd("filetype plugin indent on")
-dofile(root .. "/ftdetect/groff.lua")
+dofile(plugin_root .. "/ftdetect/groff.lua")
 
 local config = require("groff.config")
 local diagnostics = require("groff.diagnostics")

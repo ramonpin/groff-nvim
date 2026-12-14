@@ -5,6 +5,21 @@ documentos `groff` (`ms` y `mom`) con detección automática de preprocesadores
 (`tbl`, `eqn`, `pic`), diagnósticos nativos mediante `vim.diagnostic` y recarga
 de visores (`sioyek` y `mupdf`).
 
+## Estructura del Repositorio
+
+```text
+.
+├── groff.nvim/                                        # Código del plugin (runtimepath de Neovim)
+│   ├── after/syntax/groff.vim
+│   ├── ftdetect/groff.lua
+│   └── lua/groff/
+├── tests/
+│   └── run.lua                                        # Suite headless de tests unitarios y de integración
+├── justfile                                           # Tareas de desarrollo
+├── README.md
+└── gu_a_de_implementaci_n_y_arquitectura_de_groff_nvim.md
+```
+
 ## Requisitos
 
 - Neovim `>= 0.10` (probado en `0.12.2` con GNU `groff 1.23.0`)
@@ -13,14 +28,15 @@ de visores (`sioyek` y `mupdf`).
 
 ## Instalación en LazyVim
 
-Crea `~/.config/nvim/lua/plugins/groff.lua`. El bloque `init` es necesario
-porque Neovim asigna por defecto el filetype `xmath` a `.ms` y `ft = "groff"`
-cargaría `ftdetect/groff.lua` demasiado tarde:
+Crea `~/.config/nvim/lua/plugins/groff.lua` apuntando `dir` al subdirectorio
+`groff.nvim/` del repositorio. El bloque `init` es necesario porque Neovim
+asigna por defecto el filetype `xmath` a `.ms` y `ft = "groff"` cargaría
+`ftdetect/groff.lua` demasiado tarde:
 
 ```lua
 return {
   {
-    dir = "/ruta/a/groff.nvim",
+    dir = "/ruta/al/repo/groff.nvim",
     name = "groff.nvim",
     ft = "groff",
     init = function()
@@ -105,10 +121,17 @@ Comandos de usuario:
 - `:GroffView`
 - `:GroffInsert <ms|mom|tbl|eqn|pic|...>`
 
-## Tests
+## Desarrollo
 
-Ejecuta la suite unitaria y de integración real con `groff`/`pdfmom` mediante:
+El repositorio incluye un [justfile](file:///dev/shm/groff-nvim/justfile) con
+las recetas habituales:
 
-```bash
-nvim --headless -u NONE -l tests/run.lua
-```
+| Comando              | Descripción                                                               |
+| -------------------- | ------------------------------------------------------------------------- |
+| `just check`         | Ejecuta `check-lua`, `fmt-check` y `test`                                 |
+| `just test`          | Ejecuta la suite headless (`tests/run.lua`) con `groff` y `pdfmom` reales |
+| `just check-lua`     | Valida sintaxis Lua de `groff.nvim/` y `tests/`                           |
+| `just fmt`           | Formatea la documentación Markdown con `deno fmt`                         |
+| `just fmt-check`     | Comprueba el formato Markdown sin modificar archivos                      |
+| `just check-deps`    | Verifica `nvim`, `groff`, `pdfmom`, preprocesadores, `deno` y visores     |
+| `just try [archivo]` | Abre una sesión aislada de Neovim con `groff.nvim` cargado                |
