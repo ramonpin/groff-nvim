@@ -460,3 +460,24 @@ return {
    ver el estado y los atajos, pulsar `K` sobre una macro (por ejemplo `.NH`,
    `.HEADING` o `allbox`), probar `<C-x><C-o>` en modo Insertar y abrir
    `:help groff`.
+
+---
+
+## Apéndice A: Atajos del Plugin
+
+Todos los atajos se registran a nivel de buffer cuando `filetype=groff`
+(`<localleader>` por defecto es `\`):
+
+| Modo                 | Atajo             | Acción                                                            |
+| -------------------- | ----------------- | ----------------------------------------------------------------- |
+| Normal               | `<localleader>c`  | Compila el buffer actual a PDF (`:GroffCompile`)                  |
+| Normal               | `<localleader>v`  | Abre el PDF en el visor o compila si no existe (`:GroffView`)     |
+| Normal               | `<localleader>it` | Inserta plantilla `tbl` (`.TS` / `.TE`)                           |
+| Normal               | `<localleader>ie` | Inserta plantilla `eqn` (`.EQ` / `.EN`)                           |
+| Normal               | `<localleader>ip` | Inserta plantilla `pic` (`.PS` / `.PE`)                           |
+| Normal               | `<localleader>id` | Inserta cabecera de documento (`ms` o `mom`)                      |
+| Normal               | `<localleader>is` | Abre selector interactivo de plantillas (`:GroffInsert`)          |
+| Normal               | `<localleader>?`  | Abre ventana flotante de ayuda y estado (`:GroffHelp`)            |
+| Normal               | `K`               | Documentación flotante de la macro bajo el cursor (`:GroffDoc`)   |
+| Insertar             | `<C-x><C-o>`      | Autocompletado contextual (`omnifunc`) de macros y palabras clave |
+| Ventana `:GroffHelp` | `q` / `<Esc>`     | Cierra la ventana flotante de ayuda                               |

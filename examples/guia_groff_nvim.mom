@@ -214,6 +214,9 @@ justfile|Recetas check, test, check-lua, fmt, helptags y try
 README.md|Documentación e integración en LazyVim
 .TE
 .ps +2
+\" Restaura .hym/.hys en unidades básicas (workaround de .3init en tbl 1.23)
+.hym 36000u
+.hys 1000u
 .HEADING 1 "3. Plan de Implementación Paso a Paso"
 .HEADING 2 "Paso 1: Detección de tipos de archivo (ftdetect/groff.lua)"
 .PP
@@ -522,3 +525,31 @@ texto, guardar nuevamente y confirmar que tanto \f[CR]sioyek\f[] como
 \f[CR]allbox\f[]), probar \f[CR]<C-x><C-o>\f[] en modo Insertar y abrir
 \f[CR]:help groff\f[].
 .LIST OFF
+.HEADING 1 "Apéndice A: Atajos del Plugin"
+.PP
+Todos los atajos se registran a nivel de buffer cuando
+\f[CR]filetype=groff\f[] (\f[CR]<localleader>\f[] por defecto es
+\f[CR]\e\f[]):
+.ps -2
+.TS H
+allbox tab(|);
+cb cb cb
+l lf(CR) lw(6.8c).
+Modo|Atajo|Acción
+.TH
+Normal|<localleader>c|Compila el buffer actual a PDF (:GroffCompile)
+Normal|<localleader>v|Abre el PDF en el visor o compila (:GroffView)
+Normal|<localleader>it|Inserta plantilla tbl (.TS / .TE)
+Normal|<localleader>ie|Inserta plantilla eqn (.EQ / .EN)
+Normal|<localleader>ip|Inserta plantilla pic (.PS / .PE)
+Normal|<localleader>id|Inserta cabecera de documento (ms o mom)
+Normal|<localleader>is|Selector interactivo de plantillas (:GroffInsert)
+Normal|<localleader>?|Ventana flotante de ayuda y estado (:GroffHelp)
+Normal|K|Documentación de la macro bajo el cursor (:GroffDoc)
+Insertar|<C-x><C-o>|Autocompletado contextual (omnifunc)
+Ventana :GroffHelp|q / <Esc>|Cierra la ventana flotante de ayuda
+.TE
+.ps +2
+\" Restaura .hym/.hys en unidades básicas (workaround de .3init en tbl 1.23)
+.hym 36000u
+.hys 1000u
