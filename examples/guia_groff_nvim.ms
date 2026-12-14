@@ -133,6 +133,13 @@ en tablas multipágina) y evita falsos positivos (\f[CW].TSX\f[],
 .CW .PS1 ).
 Incorporar futuros filtros (\f[CW]grap\f[], \f[CW]refer\f[], \f[CW]soelim\f[])
 únicamente requiere añadir una entrada a la configuración.
+.LP
+A modo de demostración en vivo de detección automática de preprocesadores
+(\f[CW]-e\f[]), el bloque siguiente se renderiza con
+.CW eqn :
+.EQ
+sum from i=1 to n i = { n ( n + 1 ) } over 2
+.EN
 .NH 2
 Diagnósticos nativos sin dependencias externas (\f[CW]vim.diagnostic\f[])
 .IP \(bu 2
@@ -230,13 +237,56 @@ cuando no se editan documentos
 .CW groff )
 y evita colisiones con los atajos globales de
 .CW <leader> .
+.NH 2
+Asistencia interactiva de edición (\f[CW]omnifunc\f[], \f[CW]K\f[], \f[CW]:GroffHelp\f[] y \f[CW]:help groff\f[])
+.IP \(bu 2
+.B Decisión:
+Incorporar un catálogo curado de macros y palabras clave
+(\f[CW]macros.lua\f[]) para
+.CW ms ,
+.CW mom ,
+.CW tbl ,
+.CW eqn ,
+.CW pic
+y peticiones base
+.CW roff ,
+conectado a una función
+.CW omnifunc
+sensible al contexto (\f[CW]complete.lua\f[]), un módulo de ayuda rápida y
+documentación flotante
+.CW K
+/
+.CW :GroffDoc
+/
+.CW :GroffHelp
+(\f[CW]help.lua\f[]), notificaciones de compilación exitosa
+(\f[CW]notify_on_success\f[]), registro opcional de grupo en
+.CW which-key
+y manual vimdoc (\f[CW]doc/groff.txt\f[]).
+.IP \(bu 2
+.B Justificación:
+Ofrece autocompletado (\f[CW]<C-x><C-o>\f[]), consulta inmediata de sintaxis
+bajo el cursor y descubribilidad de atajos sin depender de servidores LSP
+externos.
+.LP
+Flujo completo de compilación del plugin (renderizado con
+.CW pic ):
+.PS
+box "Buffer" ".ms / .mom" wid 1.05 ht 0.5
+arrow right 0.28
+box "Filtros" "-t -e -p" wid 1.05 ht 0.5
+arrow right 0.28
+box "Motor" "groff / pdfmom" wid 1.15 ht 0.5
+arrow right 0.28
+box "Salida" "PDF + Diag." wid 1.05 ht 0.5
+.PE
 .NH 1
 Estructura de Directorios
 .LP
 El repositorio mantiene el código del plugin aislado en el subdirectorio
 .CW groff.nvim/
-y deja las pruebas, la automatización (\f[CW]justfile\f[]) y la documentación en
-la raíz:
+y deja los ejemplos, las pruebas, la automatización (\f[CW]justfile\f[]) y la
+documentación en la raíz:
 .TS H
 allbox tab(|);
 cb cb
@@ -245,14 +295,20 @@ Ruta|Responsabilidad
 .TH
 groff.nvim/ftdetect/groff.lua|Detección de extensiones .ms y .mom
 groff.nvim/after/syntax/groff.vim|Sintaxis embebida para tbl, eqn, pic y mom
+groff.nvim/doc/groff.txt|Manual vimdoc (:help groff)
 groff.nvim/lua/groff/init.lua|setup(), autocomandos, comandos y atajos
 groff.nvim/lua/groff/config.lua|Opciones por defecto y registro de filtros
 groff.nvim/lua/groff/compiler.lua|Detección de filtros y compilación asíncrona
 groff.nvim/lua/groff/diagnostics.lua|Parser de stderr hacia vim.diagnostic
 groff.nvim/lua/groff/viewer.lua|Gestión de ciclo de vida de Sioyek y MuPDF
-groff.nvim/lua/groff/templates.lua|Plantillas base y bloques de preprocesadores
+groff.nvim/lua/groff/templates.lua|Plantillas base y selector vim.ui.select
+groff.nvim/lua/groff/macros.lua|Catálogo de macros y detección de contexto
+groff.nvim/lua/groff/complete.lua|Autocompletado omnifunc contextual
+groff.nvim/lua/groff/help.lua|Documentación K/:GroffDoc y :GroffHelp
+examples/guia_groff_nvim.ms|Esta guía en formato ms (tbl, eqn y pic)
+examples/guia_groff_nvim.mom|Esta guía en formato mom (tbl, eqn y pic)
 tests/run.lua|Suite headless unitaria y de integración real
-justfile|Recetas check, test, check-lua, fmt y try
+justfile|Recetas check, test, check-lua, fmt, helptags y try
 README.md|Documentación e integración en LazyVim
 .TE
 .NH 1
@@ -302,6 +358,7 @@ local M = {}
 M.defaults = {
   viewer = "sioyek", -- "sioyek" | "mupdf"
   compile_on_save = true,
+  notify_on_success = true,
   encoding = "utf8",
   warnings = true,
 
@@ -429,7 +486,10 @@ Implementar
 .CW get_pdf_path ,
 .CW build_command ,
 .CW compile
-(con escritura atómica y control de concurrencia por buffer) y
+(con escritura atómica, control de concurrencia por buffer y notificación
+opcional
+.CW notify_on_success )
+y
 .CW view
 en
 .CW groff.nvim/lua/groff/compiler.lua .
@@ -446,7 +506,10 @@ y
 permitiendo sobrescrituras en
 .CW config.options.templates ,
 reemplazando la línea actual si está vacía o insertando debajo si contiene
-texto.
+texto, además del selector interactivo
+.CW templates.select()
+mediante
+.CW vim.ui.select .
 .NH 2
 Paso 7: Punto de entrada y atajos (\f[CW]lua/groff/init.lua\f[])
 .LP
@@ -454,12 +517,21 @@ Registrar autocomandos (\f[CW]FileType\f[] y
 .CW BufWritePost
 sin duplicados), adjuntar buffers
 .CW groff
-ya abiertos, y definir
+ya abiertos, configurar
+.CW omnifunc
+y el grupo opcional de
+.CW which-key ,
+y definir
 .CW :GroffCompile ,
 .CW :GroffView ,
 .CW :GroffInsert
+(con argumento opcional),
+.CW :GroffDoc ,
+.CW :GroffHelp
 y los atajos
-.CW <localleader> .
+.CW <localleader>
+y
+.CW K .
 .NH 2
 Paso 8: Resaltado de sintaxis embebida (\f[CW]after/syntax/groff.vim\f[])
 .LP
@@ -512,6 +584,30 @@ highlight default link groffMomMacro Statement
 .fam
 .fi
 .in -2n
+.NH 2
+Paso 9: Autocompletado, ayuda rápida y manual (\f[CW]macros.lua\f[], \f[CW]complete.lua\f[], \f[CW]help.lua\f[], \f[CW]doc/groff.txt\f[])
+.IP \(bu 2
+Catálogo de macros y detección de bloque activo (\f[CW]ms\f[], \f[CW]mom\f[],
+.CW tbl ,
+.CW eqn ,
+.CW pic ,
+.CW roff )
+en
+.CW groff.nvim/lua/groff/macros.lua .
+.IP \(bu 2
+Función
+.CW omnifunc
+contextual en
+.CW groff.nvim/lua/groff/complete.lua .
+.IP \(bu 2
+Documentación flotante bajo el cursor (\f[CW]K\f[] / \f[CW]:GroffDoc\f[]) y hoja
+de ayuda interactiva (\f[CW]<localleader>?\f[] / \f[CW]:GroffHelp\f[]) en
+.CW groff.nvim/lua/groff/help.lua .
+.IP \(bu 2
+Manual vimdoc (\f[CW]:help groff\f[]) en
+.CW groff.nvim/doc/groff.txt
+con etiquetas generadas mediante
+.CW "just helptags" .
 .NH 1
 Integración en LazyVim
 .LP
@@ -567,6 +663,8 @@ return {
       { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
       { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
       { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+      { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+      { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
     },
   },
   {
@@ -645,3 +743,22 @@ realizar cambios en el texto, guardar nuevamente y confirmar que tanto
 como
 .CW mupdf
 recargan el documento sin abrir ventanas duplicadas.
+.IP 7. 3
+.B "Asistencia de edición y ejemplos:"
+Abrir
+.CW "just try examples/guia_groff_nvim.ms"
+o
+.CW "just try examples/guia_groff_nvim.mom" ,
+pulsar
+.CW <localleader>?
+(\f[CW]\e?\f[]) para ver el estado y los atajos, pulsar
+.CW K
+sobre una macro (por ejemplo
+.CW .NH ,
+.CW .HEADING
+o
+.CW allbox ),
+probar
+.CW <C-x><C-o>
+en modo Insertar y abrir
+.CW ":help groff" .

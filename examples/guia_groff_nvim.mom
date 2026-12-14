@@ -87,6 +87,12 @@ construcción de comandos, soporta argumentos tras la macro (como
 Incorporar futuros filtros (\f[CR]grap\f[], \f[CR]refer\f[],
 \f[CR]soelim\f[]) únicamente requiere añadir una entrada a la configuración.
 .LIST OFF
+.PP
+A modo de demostración en vivo de detección automática de preprocesadores
+(\f[CR]-e\f[]), el bloque siguiente se renderiza con \f[CR]eqn\f[]:
+.EQ
+sum from i=1 to n i = { n ( n + 1 ) } over 2
+.EN
 .HEADING 2 "1.5. Diagnósticos nativos sin dependencias externas (vim.diagnostic)"
 .LIST BULLET
 .ITEM
@@ -149,27 +155,62 @@ carga perezosa.
 de arranque cero cuando no se editan documentos \f[CR]groff\f[]) y evita
 colisiones con los atajos globales de \f[CR]<leader>\f[].
 .LIST OFF
+.HEADING 2 "1.9. Asistencia interactiva de edición (omnifunc, K, :GroffHelp y :help groff)"
+.LIST BULLET
+.ITEM
+\*[BD]Decisión:\*[PREV] Incorporar un catálogo curado de macros y palabras clave
+(\f[CR]macros.lua\f[]) para \f[CR]ms\f[], \f[CR]mom\f[], \f[CR]tbl\f[],
+\f[CR]eqn\f[], \f[CR]pic\f[] y peticiones base \f[CR]roff\f[], conectado a una
+función \f[CR]omnifunc\f[] sensible al contexto (\f[CR]complete.lua\f[]), un
+módulo de ayuda rápida y documentación flotante \f[CR]K\f[] /
+\f[CR]:GroffDoc\f[] / \f[CR]:GroffHelp\f[] (\f[CR]help.lua\f[]),
+notificaciones de compilación exitosa (\f[CR]notify_on_success\f[]), registro
+opcional de grupo en \f[CR]which-key\f[] y manual vimdoc
+(\f[CR]doc/groff.txt\f[]).
+.ITEM
+\*[BD]Justificación:\*[PREV] Ofrece autocompletado (\f[CR]<C-x><C-o>\f[]),
+consulta inmediata de sintaxis bajo el cursor y descubribilidad de atajos sin
+depender de servidores LSP externos.
+.LIST OFF
+.PP
+Flujo completo de compilación del plugin (renderizado con \f[CR]pic\f[]):
+.PS
+box "Buffer" ".ms / .mom" wid 1.05 ht 0.5
+arrow right 0.28
+box "Filtros" "-t -e -p" wid 1.05 ht 0.5
+arrow right 0.28
+box "Motor" "groff / pdfmom" wid 1.15 ht 0.5
+arrow right 0.28
+box "Salida" "PDF + Diag." wid 1.05 ht 0.5
+.PE
 .HEADING 1 "2. Estructura de Directorios"
 .PP
 El repositorio mantiene el código del plugin aislado en el subdirectorio
-\f[CR]groff.nvim/\f[] y deja las pruebas, la automatización
+\f[CR]groff.nvim/\f[] y deja los ejemplos, las pruebas, la automatización
 (\f[CR]justfile\f[]) y la documentación en la raíz:
 .ps -2
-.TS
+.TS H
 allbox tab(|);
 cb cb
 lf(CR) lw(6.5c).
 Ruta|Responsabilidad
+.TH
 groff.nvim/ftdetect/groff.lua|Detección de extensiones .ms y .mom
 groff.nvim/after/syntax/groff.vim|Sintaxis embebida para tbl, eqn, pic y mom
+groff.nvim/doc/groff.txt|Manual vimdoc (:help groff)
 groff.nvim/lua/groff/init.lua|setup(), autocomandos, comandos y atajos
 groff.nvim/lua/groff/config.lua|Opciones por defecto y registro de filtros
 groff.nvim/lua/groff/compiler.lua|Detección de filtros y compilación asíncrona
 groff.nvim/lua/groff/diagnostics.lua|Parser de stderr hacia vim.diagnostic
 groff.nvim/lua/groff/viewer.lua|Gestión de ciclo de vida de Sioyek y MuPDF
-groff.nvim/lua/groff/templates.lua|Plantillas base y bloques de preprocesadores
+groff.nvim/lua/groff/templates.lua|Plantillas base y selector vim.ui.select
+groff.nvim/lua/groff/macros.lua|Catálogo de macros y detección de contexto
+groff.nvim/lua/groff/complete.lua|Autocompletado omnifunc contextual
+groff.nvim/lua/groff/help.lua|Documentación K/:GroffDoc y :GroffHelp
+examples/guia_groff_nvim.ms|Esta guía en formato ms (tbl, eqn y pic)
+examples/guia_groff_nvim.mom|Esta guía en formato mom (tbl, eqn y pic)
 tests/run.lua|Suite headless unitaria y de integración real
-justfile|Recetas check, test, check-lua, fmt y try
+justfile|Recetas check, test, check-lua, fmt, helptags y try
 README.md|Documentación e integración en LazyVim
 .TE
 .ps +2
@@ -207,6 +248,7 @@ local M = {}
 M.defaults = {
   viewer = "sioyek", -- "sioyek" | "mupdf"
   compile_on_save = true,
+  notify_on_success = true,
   encoding = "utf8",
   warnings = true,
 
@@ -305,21 +347,25 @@ M._active_pids = active_pids
 .HEADING 2 "Paso 5: Motor de compilación (lua/groff/compiler.lua)"
 .PP
 Implementar \f[CR]detect_filter_flags\f[], \f[CR]get_pdf_path\f[],
-\f[CR]build_command\f[], \f[CR]compile\f[] (con escritura atómica y
-control de concurrencia por buffer) y \f[CR]view\f[] en
-\f[CR]groff.nvim/lua/groff/compiler.lua\f[].
+\f[CR]build_command\f[], \f[CR]compile\f[] (con escritura atómica, control de
+concurrencia por buffer y notificación opcional \f[CR]notify_on_success\f[]) y
+\f[CR]view\f[] en \f[CR]groff.nvim/lua/groff/compiler.lua\f[].
 .HEADING 2 "Paso 6: Plantillas y bloques (lua/groff/templates.lua)"
 .PP
 Definir las plantillas base para \f[CR]ms\f[], \f[CR]mom\f[],
 \f[CR]tbl\f[], \f[CR]eqn\f[] y \f[CR]pic\f[], permitiendo
 sobrescrituras en \f[CR]config.options.templates\f[], reemplazando la línea
-actual si está vacía o insertando debajo si contiene texto.
+actual si está vacía o insertando debajo si contiene texto, además del
+selector interactivo \f[CR]templates.select()\f[] mediante
+\f[CR]vim.ui.select\f[].
 .HEADING 2 "Paso 7: Punto de entrada y atajos (lua/groff/init.lua)"
 .PP
 Registrar autocomandos (\f[CR]FileType\f[] y \f[CR]BufWritePost\f[]
-sin duplicados), adjuntar buffers \f[CR]groff\f[] ya abiertos, y definir
+sin duplicados), adjuntar buffers \f[CR]groff\f[] ya abiertos, configurar
+\f[CR]omnifunc\f[] y el grupo opcional de \f[CR]which-key\f[], y definir
 \f[CR]:GroffCompile\f[], \f[CR]:GroffView\f[],
-\f[CR]:GroffInsert\f[] y los atajos \f[CR]<localleader>\f[].
+\f[CR]:GroffInsert\f[] (con argumento opcional), \f[CR]:GroffDoc\f[],
+\f[CR]:GroffHelp\f[] y los atajos \f[CR]<localleader>\f[] y \f[CR]K\f[].
 .HEADING 2 "Paso 8: Resaltado de sintaxis embebida (after/syntax/groff.vim)"
 .PP
 Limpiar las regiones básicas de \f[CR]nroff.vim\f[] y definir las regiones
@@ -359,6 +405,23 @@ highlight default link groffPicString String
 highlight default link groffMomMacro Statement
 .CODE OFF
 .QUOTE OFF
+.HEADING 2 "Paso 9: Autocompletado, ayuda rápida y manual (macros.lua, complete.lua, help.lua, doc/groff.txt)"
+.LIST BULLET
+.ITEM
+Catálogo de macros y detección de bloque activo (\f[CR]ms\f[], \f[CR]mom\f[],
+\f[CR]tbl\f[], \f[CR]eqn\f[], \f[CR]pic\f[], \f[CR]roff\f[]) en
+\f[CR]groff.nvim/lua/groff/macros.lua\f[].
+.ITEM
+Función \f[CR]omnifunc\f[] contextual en
+\f[CR]groff.nvim/lua/groff/complete.lua\f[].
+.ITEM
+Documentación flotante bajo el cursor (\f[CR]K\f[] / \f[CR]:GroffDoc\f[]) y hoja
+de ayuda interactiva (\f[CR]<localleader>?\f[] / \f[CR]:GroffHelp\f[]) en
+\f[CR]groff.nvim/lua/groff/help.lua\f[].
+.ITEM
+Manual vimdoc (\f[CR]:help groff\f[]) en \f[CR]groff.nvim/doc/groff.txt\f[]
+con etiquetas generadas mediante \f[CR]just helptags\f[].
+.LIST OFF
 .HEADING 1 "4. Integración en LazyVim"
 .PP
 Crear el archivo de especificación \f[CR]~/.config/nvim/lua/plugins/groff.lua\f[]
@@ -402,6 +465,8 @@ return {
       { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
       { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
       { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+      { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+      { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
     },
   },
   {
@@ -448,4 +513,12 @@ guardar y verificar que aparece la marca de diagnóstico en la línea exacta med
 \*[BD]Visor:\*[PREV] Ejecutar \f[CR]<localleader>v\f[], realizar cambios en el
 texto, guardar nuevamente y confirmar que tanto \f[CR]sioyek\f[] como
 \f[CR]mupdf\f[] recargan el documento sin abrir ventanas duplicadas.
+.ITEM
+\*[BD]Asistencia de edición y ejemplos:\*[PREV] Abrir
+\f[CR]just try examples/guia_groff_nvim.ms\f[] o
+\f[CR]just try examples/guia_groff_nvim.mom\f[], pulsar
+\f[CR]<localleader>?\f[] (\f[CR]\e?\f[]) para ver el estado y los atajos, pulsar
+\f[CR]K\f[] sobre una macro (por ejemplo \f[CR].NH\f[], \f[CR].HEADING\f[] o
+\f[CR]allbox\f[]), probar \f[CR]<C-x><C-o>\f[] en modo Insertar y abrir
+\f[CR]:help groff\f[].
 .LIST OFF

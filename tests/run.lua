@@ -739,7 +739,7 @@ local ok_int, int_err = pcall(function()
       vim.fn.bufload(bufnr)
       vim.b[bufnr].groff_macro = item.macro
 
-      assert_eq(compiler.detect_filter_flags(bufnr), { "-t" }, item.file .. " detects -t")
+      assert_eq(compiler.detect_filter_flags(bufnr), { "-e", "-p", "-t" }, item.file .. " detects -e -p -t")
 
       local done = false
       local success = false

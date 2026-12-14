@@ -105,13 +105,29 @@ preprocesadores `tbl`, `eqn` y `pic`.
   de arranque cero cuando no se editan documentos `groff`) y evita colisiones
   con los atajos globales de `<leader>`.
 
+### 1.9. Asistencia interactiva de edición (`omnifunc`, `K`, `:GroffHelp` y `:help groff`)
+
+- **Decisión:** Incorporar un catálogo curado de macros y palabras clave
+  ([macros.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/macros.lua))
+  para `ms`, `mom`, `tbl`, `eqn`, `pic` y peticiones base `roff`, conectado a
+  una función `omnifunc` sensible al contexto
+  ([complete.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/complete.lua)),
+  un módulo de ayuda rápida y documentación flotante `K` / `:GroffDoc` /
+  `:GroffHelp`
+  ([help.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/help.lua)),
+  notificaciones de compilación exitosa (`notify_on_success`), registro opcional
+  de grupo en `which-key` y manual vimdoc (`doc/groff.txt`).
+- **Justificación:** Ofrece autocompletado (`<C-x><C-o>`), consulta inmediata de
+  sintaxis bajo el cursor y descubribilidad de atajos sin depender de servidores
+  LSP externos.
+
 ---
 
 ## 2. Estructura de Directorios
 
 El repositorio mantiene el código del plugin aislado en el subdirectorio
-`groff.nvim/` y deja las pruebas, la automatización (`justfile`) y la
-documentación en la raíz:
+`groff.nvim/` y deja los ejemplos, las pruebas, la automatización (`justfile`) y
+la documentación en la raíz:
 
 ```text
 /
@@ -121,6 +137,8 @@ documentación en la raíz:
 │   ├── after/
 │   │   └── syntax/
 │   │       └── groff.vim       # Embedded syntax rules for tbl, eqn, pic, and mom
+│   ├── doc/
+│   │   └── groff.txt           # Vimdoc manual (:help groff)
 │   └── lua/
 │       └── groff/
 │           ├── init.lua        # Public setup(), autocmds, commands, and buffer keymaps
@@ -128,10 +146,16 @@ documentación en la raíz:
 │           ├── compiler.lua    # Filter detection, command builder, async atomic compile
 │           ├── diagnostics.lua # stderr parser into vim.diagnostic namespace
 │           ├── viewer.lua      # Sioyek and MuPDF lifecycle & reload management
-│           └── templates.lua   # Boilerplate templates and preprocessor snippets
+│           ├── templates.lua   # Boilerplate templates, snippets, and vim.ui.select picker
+│           ├── macros.lua      # Macro/keyword catalog and block context detection
+│           ├── complete.lua    # Context-aware omnifunc completion
+│           └── help.lua        # Hover doc (K / :GroffDoc) and cheat sheet (:GroffHelp)
+├── examples/
+│   ├── guia_groff_nvim.ms      # Esta guía en formato ms (con tbl, eqn y pic)
+│   └── guia_groff_nvim.mom     # Esta guía en formato mom (con tbl, eqn y pic)
 ├── tests/
 │   └── run.lua                 # Headless unit + real groff/pdfmom integration tests
-├── justfile                    # Tareas de desarrollo (check, test, check-lua, fmt, try)
+├── justfile                    # Tareas: check, test, check-lua, fmt, helptags, try, try-clean
 ├── README.md
 └── gu_a_de_implementaci_n_y_arquitectura_de_groff_nvim.md
 ```
@@ -172,6 +196,7 @@ local M = {}
 M.defaults = {
   viewer = "sioyek", -- "sioyek" | "mupdf"
   compile_on_save = true,
+  notify_on_success = true,
   encoding = "utf8",
   warnings = true,
 
@@ -272,7 +297,8 @@ _(La implementación completa reside en
 ### Paso 5: Motor de compilación (`lua/groff/compiler.lua`)
 
 Implementar `detect_filter_flags`, `get_pdf_path`, `build_command`, `compile`
-(con escritura atómica y control de concurrencia por buffer) y `view`:
+(con escritura atómica, control de concurrencia por buffer y notificación
+opcional `notify_on_success`) y `view`:
 
 _(La implementación completa reside en
 [compiler.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/compiler.lua).)_
@@ -281,7 +307,8 @@ _(La implementación completa reside en
 
 Definir las plantillas base para `ms`, `mom`, `tbl`, `eqn` y `pic`, permitiendo
 overrides en `config.options.templates`, reemplazando la línea actual si está
-vacía o insertando debajo si contiene texto:
+vacía o insertando debajo si contiene texto, además del selector interactivo
+`templates.select()` mediante `vim.ui.select`:
 
 _(La implementación completa reside en
 [templates.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/templates.lua).)_
@@ -289,8 +316,10 @@ _(La implementación completa reside en
 ### Paso 7: Punto de entrada y atajos (`lua/groff/init.lua`)
 
 Registrar autocomandos (`FileType` y `BufWritePost` sin duplicados), adjuntar
-buffers `groff` ya abiertos, y definir `:GroffCompile`, `:GroffView`,
-`:GroffInsert` y los atajos `<localleader>`:
+buffers `groff` ya abiertos, configurar `omnifunc` y el grupo opcional de
+`which-key`, y definir `:GroffCompile`, `:GroffView`, `:GroffInsert` (con
+argumento opcional), `:GroffDoc`, `:GroffHelp` y los atajos `<localleader>` y
+`K`:
 
 _(La implementación completa reside en
 [init.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/init.lua).)_
@@ -330,6 +359,20 @@ highlight default link groffPicKeyword Function
 highlight default link groffPicString String
 highlight default link groffMomMacro Statement
 ```
+
+### Paso 9: Autocompletado, ayuda rápida y manual (`macros.lua`, `complete.lua`, `help.lua`, `doc/groff.txt`)
+
+- Catálogo de macros y detección de bloque activo (`ms`, `mom`, `tbl`, `eqn`,
+  `pic`, `roff`) en
+  [macros.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/macros.lua).
+- Función `omnifunc` contextual en
+  [complete.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/complete.lua).
+- Documentación flotante bajo el cursor (`K` / `:GroffDoc`) y hoja de ayuda
+  interactiva (`<localleader>?` / `:GroffHelp`) en
+  [help.lua](file:///dev/shm/groff-nvim/groff.nvim/lua/groff/help.lua).
+- Manual vimdoc (`:help groff`) en
+  [groff.txt](file:///dev/shm/groff-nvim/groff.nvim/doc/groff.txt) con etiquetas
+  generadas mediante `just helptags`.
 
 ---
 
@@ -373,6 +416,8 @@ return {
       { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
       { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
       { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+      { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+      { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
     },
   },
   {
@@ -409,3 +454,9 @@ return {
 6. **Visor:** Ejecutar `<localleader>v`, realizar cambios en el texto, guardar
    nuevamente y confirmar que tanto `sioyek` como `mupdf` recargan el documento
    sin abrir ventanas duplicadas.
+7. **Asistencia de edición y ejemplos:** Abrir
+   `just try examples/guia_groff_nvim.ms` o
+   `just try examples/guia_groff_nvim.mom`, pulsar `<localleader>?` (`\?`) para
+   ver el estado y los atajos, pulsar `K` sobre una macro (por ejemplo `.NH`,
+   `.HEADING` o `allbox`), probar `<C-x><C-o>` en modo Insertar y abrir
+   `:help groff`.
