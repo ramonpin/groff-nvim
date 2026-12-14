@@ -1,0 +1,114 @@
+# `groff.nvim`
+
+Plugin de Neovim compatible con **LazyVim** para editar, validar y compilar
+documentos `groff` (`ms` y `mom`) con detección automática de preprocesadores
+(`tbl`, `eqn`, `pic`), diagnósticos nativos mediante `vim.diagnostic` y recarga
+de visores (`sioyek` y `mupdf`).
+
+## Requisitos
+
+- Neovim `>= 0.10` (probado en `0.12.2` con GNU `groff 1.23.0`)
+- `groff` y `pdfmom` en `$PATH`
+- Visor PDF: `sioyek` o `mupdf`
+
+## Instalación en LazyVim
+
+Crea `~/.config/nvim/lua/plugins/groff.lua`. El bloque `init` es necesario
+porque Neovim asigna por defecto el filetype `xmath` a `.ms` y `ft = "groff"`
+cargaría `ftdetect/groff.lua` demasiado tarde:
+
+```lua
+return {
+  {
+    dir = "/ruta/a/groff.nvim",
+    name = "groff.nvim",
+    ft = "groff",
+    init = function()
+      vim.filetype.add({
+        extension = {
+          ms = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "ms"
+            return "groff"
+          end,
+          mom = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "mom"
+            return "groff"
+          end,
+        },
+      })
+    end,
+    opts = {
+      viewer = "sioyek", -- "sioyek" | "mupdf"
+      compile_on_save = true,
+    },
+    config = function(_, opts)
+      require("groff").setup(opts)
+    end,
+    keys = {
+      { "<localleader>c", desc = "Groff: Compile PDF", ft = "groff" },
+      { "<localleader>v", desc = "Groff: View PDF", ft = "groff" },
+      { "<localleader>it", desc = "Groff: Insert tbl table", ft = "groff" },
+      { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
+      { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
+      { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+    },
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts = {
+      spec = {
+        { "<localleader>i", group = "insert (groff)", mode = "n" },
+      },
+    },
+  },
+}
+```
+
+## Opciones por defecto
+
+```lua
+require("groff").setup({
+  viewer = "sioyek", -- "sioyek" | "mupdf"
+  compile_on_save = true,
+  encoding = "utf8",
+  warnings = true,
+  filters = {
+    tbl = { flag = "-t", start_pattern = "^%.TS%f[%s%z]", end_pattern = "^%.TE%f[%s%z]" },
+    eqn = { flag = "-e", start_pattern = "^%.EQ%f[%s%z]", end_pattern = "^%.EN%f[%s%z]" },
+    pic = { flag = "-p", start_pattern = "^%.PS%f[%s%z]", end_pattern = "^%.PE%f[%s%z]" },
+  },
+  packages = {
+    ms = { cmd = "groff", args = { "-ms", "-Tpdf" }, warning_args = { "-ww" } },
+    mom = { cmd = "pdfmom", args = {}, warning_args = { "-ww", "-Wreg", "-Wmac" } },
+  },
+  templates = {},
+})
+```
+
+## Atajos y Comandos
+
+Atajos locales al buffer (`filetype=groff`):
+
+| Atajo             | Acción                                          |
+| ----------------- | ----------------------------------------------- |
+| `<localleader>c`  | Compila el buffer actual a `<nombre>.pdf`       |
+| `<localleader>v`  | Abre el PDF (o compila y abre si aún no existe) |
+| `<localleader>it` | Inserta plantilla `tbl` (`.TS` / `.TE`)         |
+| `<localleader>ie` | Inserta plantilla `eqn` (`.EQ` / `.EN`)         |
+| `<localleader>ip` | Inserta plantilla `pic` (`.PS` / `.PE`)         |
+| `<localleader>id` | Inserta cabecera de documento (`ms` o `mom`)    |
+
+Comandos de usuario:
+
+- `:GroffCompile`
+- `:GroffView`
+- `:GroffInsert <ms|mom|tbl|eqn|pic|...>`
+
+## Tests
+
+Ejecuta la suite unitaria y de integración real con `groff`/`pdfmom` mediante:
+
+```bash
+nvim --headless -u NONE -l tests/run.lua
+```
