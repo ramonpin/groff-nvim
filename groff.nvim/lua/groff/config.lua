@@ -3,6 +3,7 @@ local M = {}
 M.defaults = {
   viewer = "sioyek", -- "sioyek" | "mupdf"
   compile_on_save = true,
+  notify_on_success = true,
   encoding = "utf8",
   warnings = true,
 

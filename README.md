@@ -11,6 +11,7 @@ de visores (`sioyek` y `mupdf`).
 .
 ├── groff.nvim/                                        # Código del plugin (runtimepath de Neovim)
 │   ├── after/syntax/groff.vim
+│   ├── doc/groff.txt
 │   ├── ftdetect/groff.lua
 │   └── lua/groff/
 ├── examples/                                          # Ejemplos de la guía en ms y mom
@@ -90,6 +91,7 @@ return {
 require("groff").setup({
   viewer = "sioyek", -- "sioyek" | "mupdf"
   compile_on_save = true,
+  notify_on_success = true,
   encoding = "utf8",
   warnings = true,
   filters = {
@@ -109,39 +111,48 @@ require("groff").setup({
 
 Atajos locales al buffer (`filetype=groff`):
 
-| Atajo             | Acción                                          |
-| ----------------- | ----------------------------------------------- |
-| `<localleader>c`  | Compila el buffer actual a `<nombre>.pdf`       |
-| `<localleader>v`  | Abre el PDF (o compila y abre si aún no existe) |
-| `<localleader>it` | Inserta plantilla `tbl` (`.TS` / `.TE`)         |
-| `<localleader>ie` | Inserta plantilla `eqn` (`.EQ` / `.EN`)         |
-| `<localleader>ip` | Inserta plantilla `pic` (`.PS` / `.PE`)         |
-| `<localleader>id` | Inserta cabecera de documento (`ms` o `mom`)    |
+| Atajo             | Acción                                           |
+| ----------------- | ------------------------------------------------ |
+| `<localleader>c`  | Compila el buffer actual a `<nombre>.pdf`        |
+| `<localleader>v`  | Abre el PDF (o compila y abre si aún no existe)  |
+| `<localleader>it` | Inserta plantilla `tbl` (`.TS` / `.TE`)          |
+| `<localleader>ie` | Inserta plantilla `eqn` (`.EQ` / `.EN`)          |
+| `<localleader>ip` | Inserta plantilla `pic` (`.PS` / `.PE`)          |
+| `<localleader>id` | Inserta cabecera de documento (`ms` o `mom`)     |
+| `<localleader>is` | Abre selector interactivo de plantillas          |
+| `<localleader>?`  | Abre ventana flotante de ayuda y estado          |
+| `K`               | Documentación de la macro bajo el cursor         |
+| `<C-x><C-o>`      | Autocompletado contextual de macros (`omnifunc`) |
 
-Comandos de usuario:
+Comandos y documentación:
 
 - `:GroffCompile`
 - `:GroffView`
-- `:GroffInsert <ms|mom|tbl|eqn|pic|...>`
+- `:GroffInsert [ms|mom|tbl|eqn|pic|...]` (sin argumentos abre selector)
+- `:GroffDoc [macro]`
+- `:GroffHelp`
+- `:help groff`
 
 ## Desarrollo
 
 El repositorio incluye un [justfile](file:///dev/shm/groff-nvim/justfile) con
 las recetas habituales:
 
-| Comando              | Descripción                                                               |
-| -------------------- | ------------------------------------------------------------------------- |
-| `just check`         | Ejecuta `check-lua`, `fmt-check` y `test`                                 |
-| `just test`          | Ejecuta la suite headless (`tests/run.lua`) con `groff` y `pdfmom` reales |
-| `just check-lua`     | Valida sintaxis Lua de `groff.nvim/` y `tests/`                           |
-| `just fmt`           | Formatea la documentación Markdown con `deno fmt`                         |
-| `just fmt-check`     | Comprueba el formato Markdown sin modificar archivos                      |
-| `just check-deps`    | Verifica `nvim`, `groff`, `pdfmom`, preprocesadores, `deno` y visores     |
-| `just try [archivo]` | Abre una sesión aislada de Neovim con `groff.nvim` cargado                |
+| Comando                    | Descripción                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `just check`               | Ejecuta `check-lua`, `fmt-check` y `test`                                 |
+| `just test`                | Ejecuta la suite headless (`tests/run.lua`) con `groff` y `pdfmom` reales |
+| `just check-lua`           | Valida sintaxis Lua de `groff.nvim/` y `tests/`                           |
+| `just fmt`                 | Formatea la documentación Markdown con `deno fmt`                         |
+| `just fmt-check`           | Comprueba el formato Markdown sin modificar archivos                      |
+| `just check-deps`          | Verifica `nvim`, `groff`, `pdfmom`, preprocesadores, `deno` y visores     |
+| `just helptags`            | Regenera las etiquetas de ayuda Vim (`groff.nvim/doc/tags`)               |
+| `just try [archivo]`       | Abre tu Neovim habitual (LazyVim) cargando el `groff.nvim` local          |
+| `just try-clean [archivo]` | Abre una sesión aislada (`-u NONE`) con `virtual_text` y ayudas activas   |
 
 Por ejemplo, puedes probar los documentos de ejemplo directamente con:
 
 ```bash
 just try examples/guia_groff_nvim.ms
-just try examples/guia_groff_nvim.mom
+just try-clean examples/guia_groff_nvim.mom
 ```

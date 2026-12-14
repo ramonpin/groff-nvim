@@ -1,7 +1,7 @@
 \" Guía de Implementación de groff.nvim (formato mom)
 .TITLE "Guía de Implementación: groff.nvim"
 .SUBTITLE "Arquitectura, implementación e integración en LazyVim"
-.AUTHOR "Proyecto groff.nvim"
+.AUTHOR "Plugin groff.nvim"
 .DOCTYPE DEFAULT
 .PRINTSTYLE TYPESET
 .PAPER A4

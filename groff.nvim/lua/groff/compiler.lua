@@ -129,6 +129,8 @@ function M.compile(bufnr, opts)
   local src_path = vim.api.nvim_buf_get_name(bufnr)
   local pdf_path = M.get_pdf_path(bufnr)
   local src_dir = vim.fn.fnamemodify(src_path, ":p:h")
+  local macro = vim.b[bufnr].groff_macro or vim.fn.fnamemodify(src_path, ":e")
+  local flags = M.detect_filter_flags(bufnr)
 
   local seq = (compile_seq[bufnr] or 0) + 1
   compile_seq[bufnr] = seq
@@ -173,6 +175,16 @@ function M.compile(bufnr, opts)
         viewer.open(pdf_path)
       else
         viewer.refresh(pdf_path)
+      end
+
+      if config.options.notify_on_success then
+        local pdf_name = vim.fn.fnamemodify(pdf_path, ":t")
+        local suffix = #flags > 0 and (", " .. table.concat(flags, " ")) or ""
+        vim.notify(
+          string.format("Compiled %s (%s%s)", pdf_name, tostring(macro), suffix),
+          vim.log.levels.INFO,
+          { title = "groff.nvim" }
+        )
       end
 
       if opts.on_done then

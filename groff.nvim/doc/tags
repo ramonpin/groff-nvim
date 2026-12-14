@@ -1,0 +1,7 @@
+groff-commands	groff.txt	/*groff-commands*
+groff-completion	groff.txt	/*groff-completion*
+groff-config	groff.txt	/*groff-config*
+groff-diagnostics	groff.txt	/*groff-diagnostics*
+groff-mappings	groff.txt	/*groff-mappings*
+groff-nvim	groff.txt	/*groff-nvim*
+groff.txt	groff.txt	/*groff.txt*

@@ -66,9 +66,19 @@ check-deps:
     fi
     exit "$missing"
 
-# Abre una sesión aislada de Neovim con groff.nvim cargado (opcional: just try archivo.ms)
+# Genera etiquetas de ayuda Vim (:help groff)
+helptags:
+    nvim --headless -u NONE -c "helptags {{plugin_dir}}/doc" -c "qa!"
+
+# Abre Neovim con tu configuración habitual (LazyVim) cargando groff.nvim local
 try file="":
+    nvim \
+        -c "lua local p = '{{plugin_dir}}'; vim.opt.rtp:prepend(p); vim.opt.rtp:append(p .. '/after'); dofile(p .. '/ftdetect/groff.lua'); require('groff').setup(); if vim.api.nvim_buf_get_name(0) ~= '' then vim.cmd('filetype detect') end" \
+        {{ if file != "" { quote(file) } else { "" } }}
+
+# Abre una sesión aislada (-u NONE) con groff.nvim, virtual_text y ayudas visibles
+try-clean file="":
     nvim -u NONE \
         --cmd "set rtp^={{plugin_dir}} | set rtp+={{plugin_dir}}/after | filetype plugin indent on | syntax on" \
-        -c "lua dofile('{{plugin_dir}}/ftdetect/groff.lua'); require('groff').setup()" \
+        -c "lua vim.diagnostic.config({ virtual_text = true, severity_sort = true }); vim.opt.completeopt = { 'menuone', 'noinsert', 'popup' }; vim.opt.statusline = '%f %m [%{&ft}:%{get(b:,\"groff_macro\",\"?\")}] %= %l:%c'; dofile('{{plugin_dir}}/ftdetect/groff.lua'); require('groff').setup(); vim.notify('groff.nvim listo | <localleader>=\\\\ | \\\\? ayuda | K doc | <C-x><C-o> completar', vim.log.levels.INFO, { title = 'groff.nvim' })" \
         {{ if file != "" { quote(file) } else { "" } }}

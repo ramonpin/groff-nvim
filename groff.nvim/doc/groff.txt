@@ -1,0 +1,83 @@
+*groff.txt*  Edición, validación y compilación de documentos groff en Neovim
+
+==============================================================================
+1. Introducción                                                  *groff-nvim*
+
+`groff.nvim` proporciona soporte integrado para editar documentos `groff`
+(`.ms` y `.mom`) con detección automática de preprocesadores (`tbl`, `eqn`,
+`pic`), compilación asíncrona a PDF, diagnósticos nativos mediante
+|vim.diagnostic|, recarga de visores (`sioyek` y `mupdf`), autocompletado
+contextual (`omnifunc`), documentación rápida de macros y plantillas.
+
+==============================================================================
+2. Configuración                                               *groff-config*
+
+Opciones por defecto en `require("groff").setup(opts)`: >lua
+
+    require("groff").setup({
+      viewer = "sioyek",        -- "sioyek" | "mupdf"
+      compile_on_save = true,   -- compilar automáticamente al guardar (:w)
+      notify_on_success = true, -- notificar PDF compilado con éxito
+      encoding = "utf8",        -- flag -K<encoding>
+      warnings = true,          -- habilitar advertencias estrictas
+      filters = {
+        tbl = { flag = "-t", start_pattern = "^%.TS%f[%s%z]", end_pattern = "^%.TE%f[%s%z]" },
+        eqn = { flag = "-e", start_pattern = "^%.EQ%f[%s%z]", end_pattern = "^%.EN%f[%s%z]" },
+        pic = { flag = "-p", start_pattern = "^%.PS%f[%s%z]", end_pattern = "^%.PE%f[%s%z]" },
+      },
+      packages = {
+        ms = { cmd = "groff", args = { "-ms", "-Tpdf" }, warning_args = { "-ww" } },
+        mom = { cmd = "pdfmom", args = {}, warning_args = { "-ww", "-Wreg", "-Wmac" } },
+      },
+      templates = {},
+    })
+<
+
+==============================================================================
+3. Atajos de teclado                                         *groff-mappings*
+
+Todos los atajos se registran a nivel de buffer cuando `filetype=groff`:
+
+  `<localleader>c`    Compila el buffer actual a `<nombre>.pdf`
+  `<localleader>v`    Abre el PDF en el visor (o compila si no existe)
+  `<localleader>it`   Inserta plantilla `tbl` (`.TS` / `.TE`)
+  `<localleader>ie`   Inserta plantilla `eqn` (`.EQ` / `.EN`)
+  `<localleader>ip`   Inserta plantilla `pic` (`.PS` / `.PE`)
+  `<localleader>id`   Inserta cabecera según `b:groff_macro` (`ms` o `mom`)
+  `<localleader>is`   Abre selector interactivo de plantillas
+  `<localleader>?`    Muestra ventana flotante con ayuda y estado del buffer
+  `K`                 Muestra documentación flotante de la macro bajo el cursor
+  `<C-x><C-o>`        Autocompletado contextual (`omnifunc`) en modo Insertar
+
+==============================================================================
+4. Comandos                                                  *groff-commands*
+
+  `:GroffCompile`          Compila el documento actual a PDF
+  `:GroffView`             Abre el PDF generado en el visor configurado
+  `:GroffInsert [tipo]`    Inserta una plantilla (sin argumento abre selector)
+  `:GroffDoc [macro]`      Muestra documentación de la macro (o bajo cursor)
+  `:GroffHelp`             Abre la ventana interactiva de ayuda y estado
+
+==============================================================================
+5. Autocompletado y Documentación                          *groff-completion*
+
+`groff.nvim` configura automáticamente `'omnifunc'` con
+`groff.complete.omnifunc`. Al pulsar `<C-x><C-o>` en modo Insertar:
+
+- Fuera de bloques especiales sugiere macros del paquete activo (`ms` o `mom`)
+  junto con peticiones base `troff`.
+- Dentro de `.TS`..`.TE`, `.EQ`..`.EN` o `.PS`..`.PE` sugiere las palabras
+  clave específicas de `tbl`, `eqn` o `pic`.
+
+Pulsar `K` en modo Normal (o ejecutar `:GroffDoc`) consulta el catálogo
+integrado y abre una ventana flotante con sintaxis y descripción.
+
+==============================================================================
+6. Diagnósticos                                           *groff-diagnostics*
+
+Los mensajes de `troff`, `tbl`, `eqn` y `pic` se mapean al namespace
+`groff_diagnostics` de |vim.diagnostic| con severidades `ERROR` y `WARN`,
+filtrando archivos externos de macros (como `om.tmac`) y deduplicando
+advertencias repetidas entre pasadas de `pdfmom`.
+
+vim:tw=78:ts=8:ft=help:norl:

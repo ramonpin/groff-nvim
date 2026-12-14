@@ -10,6 +10,9 @@ local diagnostics = require("groff.diagnostics")
 local viewer = require("groff.viewer")
 local compiler = require("groff.compiler")
 local templates = require("groff.templates")
+local macros = require("groff.macros")
+local complete = require("groff.complete")
+local help = require("groff.help")
 local groff = require("groff")
 
 local passed = 0
@@ -270,6 +273,10 @@ run_test("groff.setup attaches to open groff buffers and avoids duplicate autocm
   assert_true(descs["Groff: Compile PDF"], "compile keymap present")
   assert_true(descs["Groff: View PDF"], "view keymap present")
   assert_true(descs["Groff: Insert tbl table"], "tbl keymap present")
+  assert_true(descs["Groff: Select template to insert"], "select template keymap present")
+  assert_true(descs["Groff: Show help & status"], "help keymap present")
+  assert_true(descs["Groff: Macro documentation"], "hover doc keymap present")
+  assert_eq(vim.bo[bufnr].omnifunc, "v:lua.require'groff.complete'.omnifunc", "omnifunc set")
 
   -- Trigger FileType again and ensure BufWritePost is not duplicated
   vim.api.nvim_exec_autocmds("FileType", { buffer = bufnr })
@@ -280,6 +287,106 @@ run_test("groff.setup attaches to open groff buffers and avoids duplicate autocm
   assert_true(cmds.GroffCompile ~= nil, "GroffCompile exists")
   assert_true(cmds.GroffView ~= nil, "GroffView exists")
   assert_true(cmds.GroffInsert ~= nil, "GroffInsert exists")
+  assert_true(cmds.GroffDoc ~= nil, "GroffDoc exists")
+  assert_true(cmds.GroffHelp ~= nil, "GroffHelp exists")
+
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+end)
+
+-- 7b. macros, omnifunc, help, and vimdoc tests
+run_test("macros.detect_context and lookup handle ms, mom, tbl, eqn, pic", function()
+  local b_ms = make_buf("/tmp/ctx.ms", {
+    ".TL",
+    ".TS",
+    "allbox;",
+    ".TE",
+    ".EQ",
+    "x = 1",
+    ".EN",
+    ".PS",
+    "box",
+    ".PE",
+    ".LP",
+  }, "ms")
+
+  assert_eq(macros.detect_context(b_ms, 1), "ms", "ms context")
+  assert_eq(macros.detect_context(b_ms, 3), "tbl", "tbl context inside .TS/.TE")
+  assert_eq(macros.detect_context(b_ms, 6), "eqn", "eqn context inside .EQ/.EN")
+  assert_eq(macros.detect_context(b_ms, 9), "pic", "pic context inside .PS/.PE")
+  assert_eq(macros.detect_context(b_ms, 11), "ms", "back to ms after .PE")
+
+  local e1 = macros.lookup(".NH", b_ms, 1)
+  assert_true(e1 ~= nil and e1.category == "ms", "lookup .NH in ms")
+  local e2 = macros.lookup("nh", b_ms, 1)
+  assert_true(e2 ~= nil and e2.name == ".NH", "lookup dotless case-insensitive nh -> .NH")
+  local e3 = macros.lookup("allbox", b_ms, 3)
+  assert_true(e3 ~= nil and e3.category == "tbl", "lookup allbox in tbl")
+
+  local b_mom = make_buf("/tmp/ctx.mom", { ".START", ".HEADING 1 \"Test\"" }, "mom")
+  local e4 = macros.lookup("heading", b_mom, 2)
+  assert_true(e4 ~= nil and e4.name == ".HEADING" and e4.category == "mom", "lookup heading in mom")
+
+  vim.api.nvim_buf_delete(b_ms, { force = true })
+  vim.api.nvim_buf_delete(b_mom, { force = true })
+end)
+
+run_test("complete.omnifunc suggests context-aware macros and keywords", function()
+  local b_ms = make_buf("/tmp/comp.ms", { ".N" }, "ms")
+  vim.api.nvim_set_current_buf(b_ms)
+  vim.api.nvim_win_set_cursor(0, { 1, 2 })
+  assert_eq(complete.omnifunc(1, ""), 0, "findstart returns 0 for leading .N")
+  local ms_items = complete.omnifunc(0, ".N")
+  local ms_words = vim.tbl_map(function(i) return i.word end, ms_items)
+  assert_true(vim.tbl_contains(ms_words, ".NH"), "omnifunc suggests .NH in ms")
+
+  local b_tbl = make_buf("/tmp/comp_tbl.ms", { ".TS", "all" }, "ms")
+  vim.api.nvim_set_current_buf(b_tbl)
+  vim.api.nvim_win_set_cursor(0, { 2, 3 })
+  assert_eq(complete.omnifunc(1, ""), 0, "findstart for tbl keyword")
+  local tbl_items = complete.omnifunc(0, "all")
+  assert_eq(tbl_items[1].word, "allbox", "omnifunc suggests allbox inside tbl")
+
+  local b_pic = make_buf("/tmp/comp_pic.mom", { ".PS", "  arr" }, "mom")
+  vim.api.nvim_set_current_buf(b_pic)
+  vim.api.nvim_win_set_cursor(0, { 2, 5 })
+  assert_eq(complete.omnifunc(1, ""), 2, "findstart respects indentation")
+  local pic_items = complete.omnifunc(0, "arr")
+  assert_eq(pic_items[1].word, "arrow", "omnifunc suggests arrow inside pic")
+
+  vim.api.nvim_buf_delete(b_ms, { force = true })
+  vim.api.nvim_buf_delete(b_tbl, { force = true })
+  vim.api.nvim_buf_delete(b_pic, { force = true })
+end)
+
+run_test("help.hover_doc, help.show_help, and :help groff work", function()
+  local bufnr = make_buf("/tmp/help.ms", { ".NH 1", "Intro" }, "ms")
+  vim.api.nvim_set_current_buf(bufnr)
+  vim.api.nvim_win_set_cursor(0, { 1, 1 })
+
+  local ok_doc, entry = help.hover_doc()
+  assert_true(ok_doc and entry and entry.name == ".NH", "hover_doc resolves .NH under cursor")
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= "" then
+      vim.api.nvim_win_close(win, true)
+    end
+  end
+
+  local ok_miss = true
+  with_mocks(function()
+    vim.notify = function() end
+  end, function()
+    ok_miss = help.hover_doc("NONEXISTENT_MACRO_XYZ")
+  end)
+  assert_eq(ok_miss, false, "hover_doc returns false on unknown macro")
+
+  local help_win = help.show_help(bufnr)
+  assert_true(vim.api.nvim_win_is_valid(help_win), "show_help creates floating window")
+  vim.api.nvim_win_close(help_win, true)
+
+  assert_eq(vim.fn.filereadable(plugin_root .. "/doc/tags"), 1, "doc/tags generated")
+  vim.cmd("help groff-nvim")
+  assert_eq(vim.bo.filetype, "help", ":help groff-nvim opens vimdoc")
+  vim.cmd("helpclose")
 
   vim.api.nvim_buf_delete(bufnr, { force = true })
 end)

@@ -111,4 +111,12 @@ function M.insert(kind)
   return true
 end
 
+function M.select()
+  vim.ui.select(M.available(), { prompt = "Insert groff template:" }, function(choice)
+    if choice then
+      M.insert(choice)
+    end
+  end)
+end
+
 return M

@@ -1,5 +1,6 @@
 local config = require("groff.config")
 local compiler = require("groff.compiler")
+local help = require("groff.help")
 local templates = require("groff.templates")
 
 local M = {}
@@ -36,6 +37,18 @@ local function setup_buffer_keymaps(bufnr)
     local macro = vim.b[bufnr].groff_macro or "ms"
     templates.insert(macro)
   end, "Groff: Insert document header")
+
+  map("<localleader>is", function()
+    templates.select()
+  end, "Groff: Select template to insert")
+
+  map("<localleader>?", function()
+    help.show_help(bufnr)
+  end, "Groff: Show help & status")
+
+  map("K", function()
+    help.hover_doc()
+  end, "Groff: Macro documentation")
 end
 
 ---@param bufnr integer
@@ -52,7 +65,15 @@ local function attach_buffer(bufnr, group)
     end
   end
 
+  vim.bo[bufnr].omnifunc = "v:lua.require'groff.complete'.omnifunc"
   setup_buffer_keymaps(bufnr)
+
+  local ok_wk, wk = pcall(require, "which-key")
+  if ok_wk and type(wk.add) == "function" then
+    wk.add({
+      { "<localleader>i", group = "insert (groff)", buffer = bufnr },
+    })
+  end
 
   vim.api.nvim_clear_autocmds({ group = group, event = "BufWritePost", buffer = bufnr })
   if config.options.compile_on_save then
@@ -95,14 +116,30 @@ function M.setup(opts)
   end, { desc = "Open compiled PDF in configured viewer" })
 
   vim.api.nvim_create_user_command("GroffInsert", function(cmd_opts)
-    templates.insert(cmd_opts.args)
+    if cmd_opts.args == "" then
+      templates.select()
+    else
+      templates.insert(cmd_opts.args)
+    end
   end, {
-    nargs = 1,
+    nargs = "?",
     complete = function()
       return templates.available()
     end,
     desc = "Insert groff template or preprocessor block",
   })
+
+  vim.api.nvim_create_user_command("GroffDoc", function(cmd_opts)
+    local arg = cmd_opts.args ~= "" and cmd_opts.args or nil
+    help.hover_doc(arg)
+  end, {
+    nargs = "?",
+    desc = "Show documentation for groff macro under cursor or given name",
+  })
+
+  vim.api.nvim_create_user_command("GroffHelp", function()
+    help.show_help(0)
+  end, { desc = "Open groff.nvim interactive help & buffer status" })
 end
 
 return M
