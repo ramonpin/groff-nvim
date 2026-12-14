@@ -10,7 +10,71 @@
 contextual (`omnifunc`), documentación rápida de macros y plantillas.
 
 ==============================================================================
-2. Configuración                                               *groff-config*
+2. Instalación en LazyVim                                      *groff-install*
+
+Crea `~/.config/nvim/lua/plugins/groff.lua`. Como el código del plugin reside
+en el subdirectorio `groff.nvim/`, `init` añade `plugin.dir .. "/groff.nvim"`
+y `"/after"` a `vim.opt.rtp` y registra `.ms` y `.mom` antes de la carga
+perezosa por `ft = "groff"` (Neovim asigna `.ms` a `xmath` por defecto): >lua
+
+    return {
+      {
+        "ramonpin/groff-nvim",
+        name = "groff.nvim",
+        ft = "groff",
+        init = function(plugin)
+          local rtp_dir = plugin.dir .. "/groff.nvim"
+          vim.opt.rtp:append(rtp_dir)
+          vim.opt.rtp:append(rtp_dir .. "/after")
+
+          vim.filetype.add({
+            extension = {
+              ms = function(_, bufnr)
+                vim.b[bufnr].groff_macro = "ms"
+                return "groff"
+              end,
+              mom = function(_, bufnr)
+                vim.b[bufnr].groff_macro = "mom"
+                return "groff"
+              end,
+            },
+          })
+        end,
+        opts = {
+          viewer = "sioyek", -- "sioyek" | "mupdf"
+          compile_on_save = true,
+        },
+        config = function(_, opts)
+          require("groff").setup(opts)
+        end,
+        keys = {
+          { "<localleader>c", desc = "Groff: Compile PDF", ft = "groff" },
+          { "<localleader>v", desc = "Groff: View PDF", ft = "groff" },
+          { "<localleader>it", desc = "Groff: Insert tbl table", ft = "groff" },
+          { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
+          { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
+          { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+          { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+          { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
+        },
+      },
+      {
+        "folke/which-key.nvim",
+        optional = true,
+        opts = {
+          spec = {
+            { "<localleader>i", group = "insert (groff)", mode = "n" },
+          },
+        },
+      },
+    }
+<
+
+Para desarrollo local, sustituye `"ramonpin/groff-nvim"` por
+`dir = "/ruta/al/repo/groff.nvim"` (sin necesidad de modificar `vim.opt.rtp`).
+
+==============================================================================
+3. Configuración                                               *groff-config*
 
 Opciones por defecto en `require("groff").setup(opts)`: >lua
 
@@ -34,7 +98,7 @@ Opciones por defecto en `require("groff").setup(opts)`: >lua
 <
 
 ==============================================================================
-3. Atajos de teclado                                         *groff-mappings*
+4. Atajos de teclado                                         *groff-mappings*
 
 Todos los atajos se registran a nivel de buffer cuando `filetype=groff`:
 
@@ -50,7 +114,7 @@ Todos los atajos se registran a nivel de buffer cuando `filetype=groff`:
   `<C-x><C-o>`        Autocompletado contextual (`omnifunc`) en modo Insertar
 
 ==============================================================================
-4. Comandos                                                  *groff-commands*
+5. Comandos                                                  *groff-commands*
 
   `:GroffCompile`          Compila el documento actual a PDF
   `:GroffView`             Abre el PDF generado en el visor configurado
@@ -59,7 +123,7 @@ Todos los atajos se registran a nivel de buffer cuando `filetype=groff`:
   `:GroffHelp`             Abre la ventana interactiva de ayuda y estado
 
 ==============================================================================
-5. Autocompletado y Documentación                          *groff-completion*
+6. Autocompletado y Documentación                          *groff-completion*
 
 `groff.nvim` configura automáticamente `'omnifunc'` con
 `groff.complete.omnifunc`. Al pulsar `<C-x><C-o>` en modo Insertar:
@@ -73,7 +137,7 @@ Pulsar `K` en modo Normal (o ejecutar `:GroffDoc`) consulta el catálogo
 integrado y abre una ventana flotante con sintaxis y descripción.
 
 ==============================================================================
-6. Diagnósticos                                           *groff-diagnostics*
+7. Diagnósticos                                           *groff-diagnostics*
 
 Los mensajes de `troff`, `tbl`, `eqn` y `pic` se mapean al namespace
 `groff_diagnostics` de |vim.diagnostic| con severidades `ERROR` y `WARN`,

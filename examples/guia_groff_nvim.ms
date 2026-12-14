@@ -613,18 +613,102 @@ Integración en LazyVim
 .LP
 Crear el archivo de especificación
 .CW ~/.config/nvim/lua/plugins/groff.lua
-apuntando
-.CW dir
-al subdirectorio
-.CW groff.nvim/
-e incluyendo
+incluyendo
 .CW init
 para registrar
 .CW .ms
 y
 .CW .mom
 antes de la carga perezosa por
-.CW "ft = \"groff\"" :
+.CW "ft = \"groff\""
+(Neovim asigna por defecto
+.CW .ms
+a
+.CW xmath ).
+.NH 2
+Desde GitHub (recomendado)
+.LP
+Como el código del plugin reside en el subdirectorio
+.CW groff.nvim/ ,
+.CW init
+añade
+.CW "plugin.dir .. \"/groff.nvim\""
+y
+.CW "plugin.dir .. \"/groff.nvim/after\""
+a
+.CW vim.opt.rtp
+además de registrar las extensiones
+.CW .ms
+y
+.CW .mom :
+.LP
+.in +2n
+.nf
+.fam C
+.ps -1
+return {
+  {
+    "ramonpin/groff-nvim",
+    name = "groff.nvim",
+    ft = "groff",
+    init = function(plugin)
+      local rtp_dir = plugin.dir .. "/groff.nvim"
+      vim.opt.rtp:append(rtp_dir)
+      vim.opt.rtp:append(rtp_dir .. "/after")
+
+      vim.filetype.add({
+        extension = {
+          ms = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "ms"
+            return "groff"
+          end,
+          mom = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "mom"
+            return "groff"
+          end,
+        },
+      })
+    end,
+    opts = {
+      viewer = "sioyek", -- "sioyek" | "mupdf"
+      compile_on_save = true,
+    },
+    config = function(_, opts)
+      require("groff").setup(opts)
+    end,
+    keys = {
+      { "<localleader>c", desc = "Groff: Compile PDF", ft = "groff" },
+      { "<localleader>v", desc = "Groff: View PDF", ft = "groff" },
+      { "<localleader>it", desc = "Groff: Insert tbl table", ft = "groff" },
+      { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
+      { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
+      { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+      { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+      { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
+    },
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts = {
+      spec = {
+        { "<localleader>i", group = "insert (groff)", mode = "n" },
+      },
+    },
+  },
+}
+.ps +1
+.fam
+.fi
+.in -2n
+.NH 2
+Desde una copia local (desarrollo)
+.LP
+Apuntar
+.CW dir
+al subdirectorio
+.CW groff.nvim/
+del repositorio local:
 .LP
 .in +2n
 .nf

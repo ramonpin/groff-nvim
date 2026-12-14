@@ -428,10 +428,76 @@ con etiquetas generadas mediante \f[CR]just helptags\f[].
 .HEADING 1 "4. Integración en LazyVim"
 .PP
 Crear el archivo de especificación \f[CR]~/.config/nvim/lua/plugins/groff.lua\f[]
-apuntando \f[CR]dir\f[] al subdirectorio \f[CR]groff.nvim/\f[] e
 incluyendo \f[CR]init\f[] para registrar \f[CR].ms\f[] y
 \f[CR].mom\f[] antes de la carga perezosa por
-\f[CR]ft = "groff"\f[]:
+\f[CR]ft = "groff"\f[] (Neovim asigna por defecto \f[CR].ms\f[] a
+\f[CR]xmath\f[]).
+.HEADING 2 "4.1. Desde GitHub (recomendado)"
+.PP
+Como el código del plugin reside en el subdirectorio \f[CR]groff.nvim/\f[],
+\f[CR]init\f[] añade \f[CR]plugin.dir .. "/groff.nvim"\f[] y
+\f[CR]plugin.dir .. "/groff.nvim/after"\f[] a \f[CR]vim.opt.rtp\f[]
+además de registrar las extensiones \f[CR].ms\f[] y \f[CR].mom\f[]:
+.QUOTE
+.CODE_SIZE 88
+.CODE
+return {
+  {
+    "ramonpin/groff-nvim",
+    name = "groff.nvim",
+    ft = "groff",
+    init = function(plugin)
+      local rtp_dir = plugin.dir .. "/groff.nvim"
+      vim.opt.rtp:append(rtp_dir)
+      vim.opt.rtp:append(rtp_dir .. "/after")
+
+      vim.filetype.add({
+        extension = {
+          ms = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "ms"
+            return "groff"
+          end,
+          mom = function(_, bufnr)
+            vim.b[bufnr].groff_macro = "mom"
+            return "groff"
+          end,
+        },
+      })
+    end,
+    opts = {
+      viewer = "sioyek", -- "sioyek" | "mupdf"
+      compile_on_save = true,
+    },
+    config = function(_, opts)
+      require("groff").setup(opts)
+    end,
+    keys = {
+      { "<localleader>c", desc = "Groff: Compile PDF", ft = "groff" },
+      { "<localleader>v", desc = "Groff: View PDF", ft = "groff" },
+      { "<localleader>it", desc = "Groff: Insert tbl table", ft = "groff" },
+      { "<localleader>ie", desc = "Groff: Insert eqn equation", ft = "groff" },
+      { "<localleader>ip", desc = "Groff: Insert pic diagram", ft = "groff" },
+      { "<localleader>id", desc = "Groff: Insert document header", ft = "groff" },
+      { "<localleader>is", desc = "Groff: Select template to insert", ft = "groff" },
+      { "<localleader>?", desc = "Groff: Show help & status", ft = "groff" },
+    },
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts = {
+      spec = {
+        { "<localleader>i", group = "insert (groff)", mode = "n" },
+      },
+    },
+  },
+}
+.CODE OFF
+.QUOTE OFF
+.HEADING 2 "4.2. Desde una copia local (desarrollo)"
+.PP
+Apuntar \f[CR]dir\f[] al subdirectorio \f[CR]groff.nvim/\f[] del
+repositorio local:
 .QUOTE
 .CODE_SIZE 88
 .CODE
